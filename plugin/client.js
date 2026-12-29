@@ -1955,10 +1955,10 @@ function createUi(deps) {
 }
 
 return {
-    inject: ['timer'],
+    inject: ['std:timer'],
     async apply(ctx) {
         const slots = ctx.get('slots');
-        const timer = ctx.timer;
+        const timer = ctx.std.timer;
         if (!React || !slots || !timer) {
             console.error('[save-money] client apply aborted');
             return;

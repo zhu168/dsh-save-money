@@ -67,6 +67,8 @@ stateDiagram-v2
 
 The official DSH plugin form is a **module exporting `apply` + cordis.yml mounting** (see the [DSH official tutorial](https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/user/develop/basic/index.md)). You can install from **npm** (one command, recommended) or build from this repository (three options below: `--patch` quick try, distributable bundle, or the link + HMR development workflow). Every official form ships the **full plugin**: Host logic (scheduling, gate, goal freeze, tools, HTTP endpoints) **and** the browser UI (status text, banner, settings page), which loads automatically — no AI-assisted setup needed.
 
+> **Compatibility:** DSH `^0.4.0-rc.1`. DSH 0.4 moved the timer service to `std:timer`; this version migrates both halves and declares the requirement in `plugin/package.json` (`engines.dsh`). Use an earlier plugin release on DSH 0.2/0.3.
+
 ### Install from npm (recommended)
 
 The plugin is published to npm — one command installs it into your Web profile:
