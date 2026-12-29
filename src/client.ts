@@ -21,7 +21,7 @@
  * Experience notes:
  * - React / host are Client Builtin GLOBAL symbols — use them directly, do not
  *   ctx.get('React').
- * - slots / timer are Services — go through ctx.get / inject.
+ * - slots / std:timer are Services — go through ctx.get / inject.
  * - The dynamic Client half has no browser timer globals (no setInterval) —
  *   use the timer service, and in React effects dispose via the cleanup.
  * - There is no "open settings panel" Client Event — the popover is drawn by
@@ -69,10 +69,10 @@ const translate = (key: string, vars?: Record<string, string | number>): string 
 declare function createUi(deps: any): any
 
 return {
-  inject: ['timer'],
+  inject: ['std:timer'],
   async apply(ctx: any) {
     const slots = ctx.get('slots')
-    const timer = ctx.timer
+    const timer = ctx.std.timer
     if (!React || !slots || !timer) {
       console.error('[save-money] client apply aborted')
       return

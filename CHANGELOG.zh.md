@@ -4,6 +4,12 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 修复
+
+- **兼容 DSH 0.4**：Host 与 Client 两侧从已移除的 `timer` 服务迁移到 `std:timer`（`ctx.std.timer`），并声明 `engines.dsh: ^0.4.0-rc.1`。此前在 DSH 0.4 上插件行会一直处于 pending，调度和顶部状态文字／设置页都不会激活。
+
 ## [1.4.4] — 2026-08-23
 
 ### 新增

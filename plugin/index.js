@@ -10,7 +10,7 @@
  */
 
 export const name = 'dsh-save-money'
-export const inject = ['timer']
+export const inject = ['std:timer']
 
 /**
  * dsh-save-money — Pure scheduling/time logic (single source of truth).
@@ -1366,7 +1366,7 @@ function createGoalManager(ctx, S, getCfg) {
  *    registered at the chain tail; the suspend happens before the actual
  *    adapterStream).
  *  - The sandbox has no Node timer globals (setTimeout throws and fails the
- *    turn as "this run failed"); ctx.timer.timeout is a fiber effect and can
+ *    turn as "this run failed"); ctx.std.timer.timeout is a fiber effect and can
  *    still throw when registered inside an agent-turn fiber context. So
  *    waiting is EVENT-DRIVEN: suspending = registering the resolve into
  *    gateWaiters, woken by: ① the 60s tick (registered in the plugin apply
@@ -2011,12 +2011,12 @@ export function apply(ctx) {
             };
         });
         // ---------- Startup reconciliation + owned timers ----------
-        // ctx.timer.timeout/interval are fiber effects cleaned up automatically on
+        // ctx.std.timer.timeout/interval are fiber effects cleaned up automatically on
         // dispose, but hot-updates (run/update) must not rely on that: save both
         // disposers and call them explicitly in the unload effect, so a repeated
         // update can never leak a 60s tick or a boot timeout.
         ctx.effect(() => {
-            const boot = ctx.timer.timeout(() => {
+            const boot = ctx.std.timer.timeout(() => {
                 // Load the persisted config first, then run startup reconciliation.
                 // Balance history loads in parallel (keyId-gated; independent of config).
                 void loadConfig().then(() => {
@@ -2028,7 +2028,7 @@ export function apply(ctx) {
                 });
                 void tracker.load();
             }, 100);
-            const tick = ctx.timer.interval(() => {
+            const tick = ctx.std.timer.interval(() => {
                 try {
                     // Fallback release: whenever the gate is open (window ended /
                     // disabled / end-window active) wake the waiters — this MUST run
@@ -2135,7 +2135,7 @@ export function apply(ctx) {
             ctx.effect(() => harnessApi.handle('save-money/configure', async (args) => applyConfig(unwrap(args) || {})));
         }
         const webServer = ctx.get('webServer');
-        // The plugin row only injects timer, so in the official bundle form apply()
+        // The plugin row only injects std:timer, so in the official bundle form apply()
         // can run BEFORE the webServer service is registered. Register the HTTP
         // endpoints via Cordis' inject() dependency waiting — it runs the callback
         // as soon as webServer is available, so the bundled Client half never sees
@@ -2204,7 +2204,7 @@ export function apply(ctx) {
         // Backend 5-minute sampler: only while the balance display is on
         // (skipped when off — no upstream requests are produced).
         ctx.effect(() => {
-            const dispose = ctx.timer.interval(() => {
+            const dispose = ctx.std.timer.interval(() => {
                 if (cfg.showBalance)
                     void tracker.sample();
             }, 300000);
@@ -2218,7 +2218,7 @@ export function apply(ctx) {
         // Write throttle: same 5-minute cadence as the sampler; only writes when
         // dirty (less disk IO).
         ctx.effect(() => {
-            const dispose = ctx.timer.interval(() => {
+            const dispose = ctx.std.timer.interval(() => {
                 if (S.historyDirty)
                     void tracker.persist();
             }, 300000);
