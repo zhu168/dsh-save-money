@@ -259,6 +259,7 @@ export function createSettingsView(deps: any) {
       React.createElement('div', { style: { margin: '8px 0', display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap' } },
         switchRow(t('enable'), !!st.enabled, (v: boolean) => void doConfigure({ enabled: v })),
         switchRow(t('showBalance'), !!cfg.showBalance, (v: boolean) => void doConfigure({ showBalance: v })),
+        switchRow(t('showCountdown'), cfg.showCountdown !== false, (v: boolean) => void doConfigure({ showCountdown: v })),
       ),
       // Model tiers: checked = this tier pauses inside windows; unchecked =
       // exempt. Two rows — official / other — each with flash + pro + vision

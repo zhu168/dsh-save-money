@@ -202,6 +202,150 @@ function validateWindows(windows, defaultTz) {
     return { ok: true };
 }
 /**
+ * Format a remaining duration as a compact, DeepShift-style countdown:
+ * `2h 07m 42s`, `07m 42s`, `42s`, `1d 03h 07m 42s`. Rounds UP to whole
+ * seconds so a countdown shows `1s` until the boundary and never `0s` a
+ * second early; a non-positive/invalid duration clamps to `0s`.
+ */
+function formatCountdown(ms) {
+    const raw = Number.isFinite(ms) ? ms : 0;
+    const total = Math.max(0, Math.ceil(raw / 1000));
+    const d = Math.floor(total / 86400);
+    const h = Math.floor((total % 86400) / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const pad2 = (n) => (n < 10 ? '0' + n : String(n));
+    if (d > 0)
+        return d + 'd ' + h + 'h ' + pad2(m) + 'm ' + pad2(s) + 's';
+    if (h > 0)
+        return h + 'h ' + pad2(m) + 'm ' + pad2(s) + 's';
+    if (m > 0)
+        return m + 'm ' + pad2(s) + 's';
+    return s + 's';
+}
+/** True when two window snapshots denote the same configured window. */
+function sameWindow(a, b, defaultTz) {
+    if (!a || !b)
+        return false;
+    if (a.pauseAt !== b.pauseAt || a.resumeAt !== b.resumeAt)
+        return false;
+    const ta = (typeof a.timezone === 'string' && a.timezone) || defaultTz;
+    const tb = (typeof b.timezone === 'string' && b.timezone) || defaultTz;
+    return ta === tb;
+}
+/**
+ * First occurrence of wall-clock `hhmm` in `tz`, strictly after `afterMs`,
+ * scanning at most `maxDays` calendar days ahead of the timezone's today.
+ */
+function nextWallInstantAfter(tz, wc, hhmm, afterMs, maxDays) {
+    for (let off = 0; off <= maxDays; off++) {
+        const base = new Date(Date.UTC(wc.y, wc.mo - 1, wc.d + off));
+        const ms = wallToUTC(tz, base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate(), hhmm);
+        if (ms > afterMs)
+            return ms;
+    }
+    return null;
+}
+/**
+ * Compute the next boundary the header countdown should target:
+ * - PAUSED: the active window's resume instant (`action: 'resume'`).
+ * - enabled + WARN/NORMAL: the earliest upcoming pause start (`action: 'pause'`)
+ *   over the configured windows, honouring the global weekday switch, each
+ *   window's own `days` filter, and one-shot "end this save mode" suppression
+ *   of the exact current occurrence.
+ * - disabled / no windows / unknown config: null (badge shows no countdown).
+ *
+ * Pure: reads only the status snapshot and `nowMs`. Never throws.
+ */
+function nextBoundary(st, nowMs) {
+    if (!st || typeof st !== 'object' || !Number.isFinite(nowMs))
+        return null;
+    const now = new Date(nowMs);
+    const cfg = st.config;
+    const defaultTz = cfg && typeof cfg.timezone === 'string' && cfg.timezone.length > 0 ? cfg.timezone : null;
+    // Paused: count down to the resume time of the active window. The resume
+    // instant is resolved per calendar day (handles midnight-crossing windows
+    // such as 23:00-08:00, where "today 08:00" may already be in the past).
+    if (st.state === 'PAUSED' && st.window) {
+        const w = st.window;
+        const tz = (typeof w.timezone === 'string' && w.timezone.length > 0) ? w.timezone : defaultTz;
+        const r = parseHHMM(w.resumeAt);
+        if (!tz || r === null)
+            return null;
+        try {
+            const wc = wallClock(tz, now);
+            const at = nextWallInstantAfter(tz, wc, r, nowMs, 2);
+            return at === null ? null : { at, action: 'resume' };
+        }
+        catch (e) {
+            return null;
+        }
+    }
+    if (st.enabled === false || !cfg || !Array.isArray(cfg.windows) || cfg.windows.length === 0 || !defaultTz)
+        return null;
+    // Global weekday switch: an array (possibly empty = never pause); absent =
+    // every day applies (same rule as computeRawState).
+    const globalDays = Array.isArray(cfg.activeDays) ? cfg.activeDays : null;
+    // One-shot "end this save mode": suppress only the window occurrence whose
+    // resume time is still in the future (the ended current window).
+    const endMs = st.endWindowUntil ? Date.parse(String(st.endWindowUntil)) : NaN;
+    const ended = st.window && Number.isFinite(endMs) && endMs > nowMs ? st.window : null;
+    let best = null;
+    for (const w of cfg.windows) {
+        if (!w || typeof w.pauseAt !== 'string' || typeof w.resumeAt !== 'string')
+            continue;
+        const tz = (typeof w.timezone === 'string' && w.timezone.length > 0) ? w.timezone : defaultTz;
+        const p = parseHHMM(w.pauseAt);
+        const r = parseHHMM(w.resumeAt);
+        if (p === null || r === null || p === r)
+            continue;
+        let wc;
+        try {
+            wc = wallClock(tz, now);
+        }
+        catch (e) {
+            continue;
+        }
+        // Look up to 8 days ahead so weekday filters (global + per-window) always
+        // find the next valid calendar day.
+        for (let off = 0; off <= 8; off++) {
+            const base = new Date(Date.UTC(wc.y, wc.mo - 1, wc.d + off));
+            const y = base.getUTCFullYear(), mo = base.getUTCMonth() + 1, d = base.getUTCDate();
+            const wd = dowNum(new Date(Date.UTC(y, mo - 1, d)).getUTCDay());
+            if (w.days && w.days.length && !w.days.includes(wd))
+                continue;
+            let pMs;
+            try {
+                pMs = wallToUTC(tz, y, mo, d, p);
+            }
+            catch (e) {
+                continue;
+            }
+            if (!(pMs > nowMs))
+                continue;
+            // The global weekday switch is evaluated in the config timezone at the
+            // candidate instant — the same rule the host state machine applies then.
+            if (globalDays !== null) {
+                let gwd;
+                try {
+                    gwd = dowNum(wallClock(defaultTz, new Date(pMs)).weekday);
+                }
+                catch (e) {
+                    continue;
+                }
+                if (!globalDays.includes(gwd))
+                    continue;
+            }
+            if (ended && sameWindow(w, ended, defaultTz) && pMs <= endMs)
+                continue;
+            if (best === null || pMs < best)
+                best = pMs;
+            break;
+        }
+    }
+    return best === null ? null : { at: best, action: 'pause' };
+}
+/**
  * dsh-save-money — Balance history (sampling queue + persistence), Host side.
  *
  * A fixed-size queue of balance samples (one per 5-minute wall-clock window,
@@ -742,6 +886,7 @@ const CONFIG_DEFAULTS = {
     reconcileOnStart: true,
     lang: 'auto',
     showBalance: false,
+    showCountdown: true,
     modelApply: {
         'official-flash': true,
         'official-pro': true,
@@ -984,6 +1129,8 @@ function createConfig(deps) {
                 next.reconcileOnStart = data.reconcileOnStart;
             if (typeof data.showBalance === 'boolean')
                 next.showBalance = data.showBalance;
+            if (typeof data.showCountdown === 'boolean')
+                next.showCountdown = data.showCountdown;
             if (data.lang === 'auto' || data.lang === 'zh' || data.lang === 'zh-TW' || data.lang === 'en' ||
                 data.lang === 'de' || data.lang === 'fr' || data.lang === 'es' || data.lang === 'it' ||
                 data.lang === 'pt' || data.lang === 'ja' || data.lang === 'ko')
@@ -1038,7 +1185,7 @@ function createConfig(deps) {
         // config object. Boolean fields are type-checked below.
         const p = (patch && typeof patch === 'object') ? patch : {};
         const next = { ...cfgRef.cfg };
-        for (const key of ['enabled', 'timezone', 'warnMinutes', 'windows', 'reconcileOnStart', 'lang', 'showBalance', 'modelApply', 'activeDays']) {
+        for (const key of ['enabled', 'timezone', 'warnMinutes', 'windows', 'reconcileOnStart', 'lang', 'showBalance', 'showCountdown', 'modelApply', 'activeDays']) {
             if (p[key] !== undefined)
                 next[key] = p[key];
         }
@@ -1067,6 +1214,9 @@ function createConfig(deps) {
         }
         if (next.showBalance !== undefined && typeof next.showBalance !== 'boolean') {
             return { ok: false, error: 'showBalance must be a boolean' };
+        }
+        if (next.showCountdown !== undefined && typeof next.showCountdown !== 'boolean') {
+            return { ok: false, error: 'showCountdown must be a boolean' };
         }
         if (next.modelApply !== undefined) {
             if (!next.modelApply || typeof next.modelApply !== 'object') {
@@ -1118,6 +1268,7 @@ function createConfig(deps) {
             reconcileOnStart: cfgRef.cfg.reconcileOnStart,
             lang: cfgRef.cfg.lang,
             showBalance: cfgRef.cfg.showBalance,
+            showCountdown: cfgRef.cfg.showCountdown,
             modelApply: { ...cfgRef.cfg.modelApply },
             activeDays: [...cfgRef.cfg.activeDays],
             windows: cfgRef.cfg.windows.map((w) => ({ ...w })),
@@ -1813,7 +1964,7 @@ function createToolRegistrar(deps) {
         },
         {
             name: 'save_money_configure',
-            description: 'Set the save-money plugin configuration. Partial patch: enabled (bool), timezone (IANA name), warnMinutes (number), reconcileOnStart (bool), lang (auto/zh/zh-TW/en/de/fr/es/it/pt/ja/ko), showBalance (bool, shows the DeepSeek account balance in the header; off by default), activeDays (array of ISO weekday ints 1-7, may be empty = never pause; default [1,2,3,4,5] Mon-Fri), modelApply (object of booleans: official-flash / official-pro / official-vision / other-flash / other-pro / other-vision — official = the DeepSeek official API, other = every non-official provider (opencode, relays, ...); checked = pause this model tier inside windows, unchecked = exempt), windows (array of {pauseAt, resumeAt, days?, timezone?}, HH:mm wall-clock in the window timezone). Validates, stores in memory, and persists to the workspace config file. Returns the applied config.',
+            description: 'Set the save-money plugin configuration. Partial patch: enabled (bool), timezone (IANA name), warnMinutes (number), reconcileOnStart (bool), lang (auto/zh/zh-TW/en/de/fr/es/it/pt/ja/ko), showBalance (bool, shows the DeepSeek account balance in the header; off by default), showCountdown (bool, shows the live pause/resume countdown in the header between the Save button and the balance; on by default), activeDays (array of ISO weekday ints 1-7, may be empty = never pause; default [1,2,3,4,5] Mon-Fri), modelApply (object of booleans: official-flash / official-pro / official-vision / other-flash / other-pro / other-vision — official = the DeepSeek official API, other = every non-official provider (opencode, relays, ...); checked = pause this model tier inside windows, unchecked = exempt), windows (array of {pauseAt, resumeAt, days?, timezone?}, HH:mm wall-clock in the window timezone). Validates, stores in memory, and persists to the workspace config file. Returns the applied config.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -1823,6 +1974,7 @@ function createToolRegistrar(deps) {
                     reconcileOnStart: { type: 'boolean' },
                     lang: { type: 'string' },
                     showBalance: { type: 'boolean' },
+                    showCountdown: { type: 'boolean' },
                     activeDays: { type: 'array', items: { type: 'number' } },
                     modelApply: {
                         type: 'object',

@@ -47,6 +47,7 @@ badgeLabel: 'Sparen · {symbol} {text}',
 sectionLabel: 'Sparmodus',
 settingsHeading: 'save-money Sparmodus',
 showBalance: 'Guthaben anzeigen',
+showCountdown: 'Countdown anzeigen',
 modelApplyTitle: 'Gilt für Modelle (aktiviert = in Fenstern pausieren; deaktiviert = ausgenommen)',
 modelApplyHint: 'Nicht erkannte oder nicht aufgeführte Modelle (z. B. andere Drittanbieter) sind immer ausgenommen',
   weekdayTitle: 'Wochentage',
@@ -68,4 +69,3 @@ barsExternal: ' · in diesem Fenster keine lokale Aktivität; Änderung evtl. vo
 barsTopUp: 'Guthaben aufgestockt (Aufladung/Erstattung) — nicht als Verbrauch gezählt',
 barsDisclaimer: 'Aus Stichproben geschätzt; maßgeblich ist die offizielle Abrechnung',
 }
-

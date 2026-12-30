@@ -9,10 +9,11 @@
  *
  * Inlined into the client plugin body at build time (scripts/build.js): the
  * sub-factories are declared here for standalone type-checking and resolve to
- * the inlined scope at runtime (inline order: badge → banner → settings →
- * barchart → header → index).
+ * the inlined scope at runtime (inline order: clock → badge → banner →
+ * settings → barchart → header → index).
  */
 
+declare function createNowHook(deps: any): any
 declare function createBadgeInfo(deps: any): any
 declare function createFloatingBanner(deps: any): any
 declare function createSettingsView(deps: any): any
@@ -22,7 +23,8 @@ declare function createHeaderEntry(deps: any, subs: any): any
 /** Compose the full client UI from the shared dependencies. */
 export function createUi(deps: any) {
   const badgeInfo = createBadgeInfo(deps)
-  const uiDeps = { ...deps, badgeInfo }
+  const useNow = createNowHook(deps)
+  const uiDeps = { ...deps, badgeInfo, useNow }
   const SettingsView = createSettingsView(uiDeps)
   const FloatingBanner = createFloatingBanner(uiDeps)
   const BarChart = createBarChart(uiDeps)

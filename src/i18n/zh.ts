@@ -47,6 +47,7 @@ badgeLabel: '省钱 · {symbol} {text}',
 sectionLabel: '省钱插件',
 settingsHeading: 'save-money 省钱插件',
 showBalance: '显示余额',
+showCountdown: '显示倒计时',
 modelApplyTitle: '适用模型（勾选 = 窗口内暂停；不勾选 = 豁免）',
 modelApplyHint: '识别失败或未列出的模型（如其他第三方）一律豁免',
   weekdayTitle: '周窗口',
@@ -68,4 +69,3 @@ barsExternal: ' · 本窗口无本环境活动,变动可能来自其他环境',
 barsTopUp: '余额回升(充值/退款),未计入消费分析',
 barsDisclaimer: '数据为采样计算获得仅供参考,实际以官方数据为准',
 }
-

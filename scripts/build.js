@@ -30,7 +30,7 @@ const I18N_LOCALES = ['zh.ts', 'en.ts', 'de.ts', 'fr.ts', 'es.ts', 'it.ts', 'pt.
 // Client UI modules (one per component + the composition root), inlined into
 // the client body after the i18n aggregator. Order matters: sub-factories
 // first, the composition root (which references them) last.
-const UI_FILES = ['ui/badge.tsx', 'ui/banner.tsx', 'ui/settings.tsx', 'ui/barchart.tsx', 'ui/header.tsx', 'ui/index.tsx']
+const UI_FILES = ['ui/clock.tsx', 'ui/badge.tsx', 'ui/banner.tsx', 'ui/settings.tsx', 'ui/barchart.tsx', 'ui/header.tsx', 'ui/index.tsx']
 
 const compilerOptions = {
   target: ts.ScriptTarget.ES2022,

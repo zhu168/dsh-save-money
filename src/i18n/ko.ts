@@ -47,6 +47,7 @@ badgeLabel: '절약 · {symbol} {text}',
 sectionLabel: '절약 플러그인',
 settingsHeading: 'save-money 절약 플러그인',
 showBalance: '잔액 표시',
+showCountdown: '카운트다운 표시',
 modelApplyTitle: '적용 모델 (체크 = 창 내 일시중지; 해제 = 면제)',
 modelApplyHint: '인식되지 않거나 목록에 없는 모델(예: 기타 제3자)은 항상 면제',
   weekdayTitle: '요일',
@@ -68,4 +69,3 @@ barsExternal: ' · 이 구간에 로컬 활동 없음, 변동은 다른 환경 �
 barsTopUp: '잔액 충전(입금/환불) — 소비로 집계하지 않음',
 barsDisclaimer: '샘플 기반 추정치이며, 공식 청구 내역이 우선합니다',
 }
-
