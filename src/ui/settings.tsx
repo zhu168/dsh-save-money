@@ -16,6 +16,8 @@ declare function parseHHMM(s: string): number | null
 declare function formatHHMM(m: number): string
 declare function convertHHMM(tzFrom: string, tzTo: string, hhmm: number, ref?: Date): number
 declare function utcOffsetMinutes(tz: string, date: Date): number
+declare function nextBoundary(st: any, nowMs: number): { at: number; action: 'pause' | 'resume' } | null
+declare function formatCountdown(ms: number): string
 // Client-head bindings (inlined into the same body at build time): the
 // reactive language + its resolver live in src/client.ts; PLUGIN_VERSION is
 // substituted at build time (scripts/build.js).
@@ -59,12 +61,16 @@ export function createSettingsView(deps: any) {
   const detectedTz = deps.detectedTz
   const DSHButton = deps.DSHButton
   const badgeInfo = deps.badgeInfo
+  const useNow = deps.useNow
 
   const SettingsView = (props: any) => {
     const st = props.st
     const doConfigure = props.doConfigure
     const doEndWindow = props.doEndWindow || (async () => {})
     const cfg = st.config || {}
+    // Live clock for the countdown appended to the status line (the header
+    // timer ticks independently; this keeps the popover in sync while open).
+    const now = useNow()
     const [tz, setTz] = React.useState(cfg.timezone || detectedTz)
     // Default windows shown when none are configured (fresh install / all
     // windows deleted) — matches the one-click DeepSeek preset (2-minute
@@ -238,12 +244,19 @@ export function createSettingsView(deps: any) {
       setMsg(t('savedMsg', { n: clean.length }))
     }
     const b = badgeInfo(st)
+    // DeepShift-style detail in the status row: "Status: Paused (...) ·
+    // ⏳ resumes in 1h 23m 45s". Informational only; the header toggle
+    // ("Show countdown") controls the header timer, not this status detail.
+    const boundary = nextBoundary(st, now)
+    const countdownSuffix = boundary
+      ? ' · ' + t(boundary.action === 'resume' ? 'countdownResume' : 'countdownPause', { time: formatCountdown(Math.max(0, boundary.at - now)) })
+      : ''
     return React.createElement('div', { style: { padding: '12px' } },
       // Top: status text + end-this-window button (kept near the top; shown
       // only when a window is active — WARN or PAUSED)
       React.createElement('div', { style: { margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
         React.createElement('span', { style: { fontSize: '13px', fontWeight: 600, color: b.color } },
-          t('statusPrefix') + b.text + (st.state === 'PAUSED' && st.window ? t('windowSuffix', { a: st.window.pauseAt, b: st.window.resumeAt }) : '')),
+          t('statusPrefix') + b.text + (st.state === 'PAUSED' && st.window ? t('windowSuffix', { a: st.window.pauseAt, b: st.window.resumeAt }) : '') + countdownSuffix),
         (st.state === 'WARN' || st.state === 'PAUSED')
           ? btn(t('endThisWindow'), () => void doEndWindow(), st.state === 'PAUSED')
           : null,
@@ -259,6 +272,7 @@ export function createSettingsView(deps: any) {
       React.createElement('div', { style: { margin: '8px 0', display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap' } },
         switchRow(t('enable'), !!st.enabled, (v: boolean) => void doConfigure({ enabled: v })),
         switchRow(t('showBalance'), !!cfg.showBalance, (v: boolean) => void doConfigure({ showBalance: v })),
+        switchRow(t('showCountdown'), cfg.showCountdown !== false, (v: boolean) => void doConfigure({ showCountdown: v })),
       ),
       // Model tiers: checked = this tier pauses inside windows; unchecked =
       // exempt. Two rows — official / other — each with flash + pro + vision

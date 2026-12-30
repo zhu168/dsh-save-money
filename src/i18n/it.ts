@@ -44,9 +44,13 @@ save: 'Salva',
 settingsTitle: 'Impostazioni risparmio',
 headerTitle: 'save-money: {status} (clic per impostazioni)',
 badgeLabel: 'Risparmio · {symbol} {text}',
+countdownPause: '⏳ pausa tra {time}',
+countdownResume: '⏳ riprende tra {time}',
+countdownIn: ' (tra {time})',
 sectionLabel: 'Risparmio',
 settingsHeading: 'Estensione save-money',
 showBalance: 'Mostra saldo',
+showCountdown: 'Mostra conto alla rovescia',
 modelApplyTitle: 'Applica ai modelli (selezionato = pausa nelle finestre; deselezionato = esente)',
 modelApplyHint: 'I modelli non riconosciuti o non elencati (es. altri terzi) sono sempre esenti',
   weekdayTitle: 'Giorni',
@@ -68,4 +72,3 @@ barsExternal: ' · nessuna attività locale in questo intervallo; variazione for
 barsTopUp: 'Saldo ricaricato (ricarica/rimborso) — non conteggiato come spesa',
 barsDisclaimer: 'Stima da campionamenti; fa fede la fatturazione ufficiale',
 }
-

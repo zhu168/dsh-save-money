@@ -44,9 +44,13 @@ save: 'Guardar',
 settingsTitle: 'Ajustes del ahorro',
 headerTitle: 'save-money: {status} (clic para ajustes)',
 badgeLabel: 'Ahorro · {symbol} {text}',
+countdownPause: '⏳ pausa en {time}',
+countdownResume: '⏳ se reanuda en {time}',
+countdownIn: ' (en {time})',
 sectionLabel: 'Ahorro',
 settingsHeading: 'Extensión save-money',
 showBalance: 'Mostrar saldo',
+showCountdown: 'Mostrar cuenta atrás',
 modelApplyTitle: 'Aplicar a modelos (marcado = pausar en ventanas; desmarcado = exento)',
 modelApplyHint: 'Los modelos no reconocidos o no listados (p. ej. otros terceros) siempre están exentos',
   weekdayTitle: 'Días',
@@ -68,4 +72,3 @@ barsExternal: ' · sin actividad local en este tramo; el cambio puede venir de o
 barsTopUp: 'Saldo recargado (recarga/reembolso) — no se cuenta como gasto',
 barsDisclaimer: 'Estimado a partir de muestras; la facturación oficial es la referencia',
 }
-

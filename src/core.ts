@@ -203,3 +203,140 @@ export function validateWindows(windows: TimeWindow[], defaultTz: string): Valid
   }
   return { ok: true }
 }
+
+// ---------------------------------------------------------------------------
+// Countdown timer helpers (client-side display; pure and unit-tested)
+//
+// DeepShift-style live countdown for the save-money header badge and banner:
+// the client computes the next pause/resume boundary from the status snapshot
+// it already polls (config windows + state + window + endWindowUntil), so the
+// host contract stays unchanged. All wall-clock math reuses the helpers above
+// (timezone/DST aware, midnight-crossing safe).
+// ---------------------------------------------------------------------------
+
+export interface CountdownBoundary {
+  /** Epoch-ms instant of the next state change. */
+  at: number
+  /** What happens at `at`: a pause window starts, or a paused window ends. */
+  action: 'pause' | 'resume'
+}
+
+/**
+ * Format a remaining duration as a compact, DeepShift-style countdown:
+ * `2h 07m 42s`, `07m 42s`, `42s`, `1d 03h 07m 42s`. Rounds UP to whole
+ * seconds so a countdown shows `1s` until the boundary and never `0s` a
+ * second early; a non-positive/invalid duration clamps to `0s`.
+ */
+export function formatCountdown(ms: number): string {
+  const raw = Number.isFinite(ms) ? ms : 0
+  const total = Math.max(0, Math.ceil(raw / 1000))
+  const d = Math.floor(total / 86400)
+  const h = Math.floor((total % 86400) / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const pad2 = (n: number) => (n < 10 ? '0' + n : String(n))
+  if (d > 0) return d + 'd ' + h + 'h ' + pad2(m) + 'm ' + pad2(s) + 's'
+  if (h > 0) return h + 'h ' + pad2(m) + 'm ' + pad2(s) + 's'
+  if (m > 0) return m + 'm ' + pad2(s) + 's'
+  return s + 's'
+}
+
+/** True when two window snapshots denote the same configured window. */
+function sameWindow(a: any, b: any, defaultTz: string): boolean {
+  if (!a || !b) return false
+  if (a.pauseAt !== b.pauseAt || a.resumeAt !== b.resumeAt) return false
+  const ta = (typeof a.timezone === 'string' && a.timezone) || defaultTz
+  const tb = (typeof b.timezone === 'string' && b.timezone) || defaultTz
+  return ta === tb
+}
+
+/**
+ * First occurrence of wall-clock `hhmm` in `tz`, strictly after `afterMs`,
+ * scanning at most `maxDays` calendar days ahead of the timezone's today.
+ */
+function nextWallInstantAfter(tz: string, wc: WallClock, hhmm: number, afterMs: number, maxDays: number): number | null {
+  for (let off = 0; off <= maxDays; off++) {
+    const base = new Date(Date.UTC(wc.y, wc.mo - 1, wc.d + off))
+    const ms = wallToUTC(tz, base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate(), hhmm)
+    if (ms > afterMs) return ms
+  }
+  return null
+}
+
+/**
+ * Compute the next boundary the header countdown should target:
+ * - PAUSED: the active window's resume instant (`action: 'resume'`).
+ * - enabled + WARN/NORMAL: the earliest upcoming pause start (`action: 'pause'`)
+ *   over the configured windows, honouring the global weekday switch, each
+ *   window's own `days` filter, and one-shot "end this save mode" suppression
+ *   of the exact current occurrence.
+ * - disabled / no windows / unknown config: null (badge shows no countdown).
+ *
+ * Pure: reads only the status snapshot and `nowMs`. Never throws.
+ */
+export function nextBoundary(st: any, nowMs: number): CountdownBoundary | null {
+  if (!st || typeof st !== 'object' || !Number.isFinite(nowMs)) return null
+  const now = new Date(nowMs)
+  const cfg = st.config
+  const defaultTz = cfg && typeof cfg.timezone === 'string' && cfg.timezone.length > 0 ? cfg.timezone : null
+
+  // Paused: count down to the resume time of the active window. The resume
+  // instant is resolved per calendar day (handles midnight-crossing windows
+  // such as 23:00-08:00, where "today 08:00" may already be in the past).
+  if (st.state === 'PAUSED' && st.window) {
+    const w = st.window
+    const tz = (typeof w.timezone === 'string' && w.timezone.length > 0) ? w.timezone : defaultTz
+    const r = parseHHMM(w.resumeAt)
+    if (!tz || r === null) return null
+    try {
+      const wc = wallClock(tz, now)
+      const at = nextWallInstantAfter(tz, wc, r, nowMs, 2)
+      return at === null ? null : { at, action: 'resume' }
+    } catch (e) {
+      return null
+    }
+  }
+
+  if (st.enabled === false || !cfg || !Array.isArray(cfg.windows) || cfg.windows.length === 0 || !defaultTz) return null
+
+  // Global weekday switch: an array (possibly empty = never pause); absent =
+  // every day applies (same rule as computeRawState).
+  const globalDays: number[] | null = Array.isArray(cfg.activeDays) ? cfg.activeDays : null
+  // One-shot "end this save mode": suppress only the window occurrence whose
+  // resume time is still in the future (the ended current window).
+  const endMs = st.endWindowUntil ? Date.parse(String(st.endWindowUntil)) : NaN
+  const ended = st.window && Number.isFinite(endMs) && endMs > nowMs ? st.window : null
+
+  let best: number | null = null
+  for (const w of cfg.windows) {
+    if (!w || typeof w.pauseAt !== 'string' || typeof w.resumeAt !== 'string') continue
+    const tz = (typeof w.timezone === 'string' && w.timezone.length > 0) ? w.timezone : defaultTz
+    const p = parseHHMM(w.pauseAt)
+    const r = parseHHMM(w.resumeAt)
+    if (p === null || r === null || p === r) continue
+    let wc: WallClock
+    try { wc = wallClock(tz, now) } catch (e) { continue }
+    // Look up to 8 days ahead so weekday filters (global + per-window) always
+    // find the next valid calendar day.
+    for (let off = 0; off <= 8; off++) {
+      const base = new Date(Date.UTC(wc.y, wc.mo - 1, wc.d + off))
+      const y = base.getUTCFullYear(), mo = base.getUTCMonth() + 1, d = base.getUTCDate()
+      const wd = dowNum(new Date(Date.UTC(y, mo - 1, d)).getUTCDay())
+      if (w.days && w.days.length && !w.days.includes(wd)) continue
+      let pMs: number
+      try { pMs = wallToUTC(tz, y, mo, d, p) } catch (e) { continue }
+      if (!(pMs > nowMs)) continue
+      // The global weekday switch is evaluated in the config timezone at the
+      // candidate instant — the same rule the host state machine applies then.
+      if (globalDays !== null) {
+        let gwd: number
+        try { gwd = dowNum(wallClock(defaultTz, new Date(pMs)).weekday) } catch (e) { continue }
+        if (!globalDays.includes(gwd)) continue
+      }
+      if (ended && sameWindow(w, ended, defaultTz) && pMs <= endMs) continue
+      if (best === null || pMs < best) best = pMs
+      break
+    }
+  }
+  return best === null ? null : { at: best, action: 'pause' }
+}

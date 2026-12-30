@@ -44,9 +44,13 @@ save: 'Save',
 settingsTitle: 'Save-money settings',
 headerTitle: 'save-money: {status} (click for settings)',
 badgeLabel: 'Save · {symbol} {text}',
+countdownPause: '⏳ pause in {time}',
+countdownResume: '⏳ resumes in {time}',
+countdownIn: ' (in {time})',
 sectionLabel: 'Save-money',
 settingsHeading: 'save-money plugin',
 showBalance: 'Show balance',
+showCountdown: 'Show countdown',
 modelApplyTitle: 'Apply to models (checked = pause in windows; unchecked = exempt)',
 modelApplyHint: 'Models not recognized or not listed (e.g. other third parties) are always exempt',
   weekdayTitle: 'Weekdays',
@@ -68,4 +72,3 @@ barsExternal: ' · no local activity in this window; change may come from elsewh
 barsTopUp: 'Balance topped up (recharge/refund) — not counted as spend',
 barsDisclaimer: 'Estimated from sampled data; official billing takes precedence',
 }
-

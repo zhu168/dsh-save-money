@@ -215,6 +215,150 @@ function validateWindows(windows, defaultTz) {
     return { ok: true };
 }
 /**
+ * Format a remaining duration as a compact, DeepShift-style countdown:
+ * `2h 07m 42s`, `07m 42s`, `42s`, `1d 03h 07m 42s`. Rounds UP to whole
+ * seconds so a countdown shows `1s` until the boundary and never `0s` a
+ * second early; a non-positive/invalid duration clamps to `0s`.
+ */
+function formatCountdown(ms) {
+    const raw = Number.isFinite(ms) ? ms : 0;
+    const total = Math.max(0, Math.ceil(raw / 1000));
+    const d = Math.floor(total / 86400);
+    const h = Math.floor((total % 86400) / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const pad2 = (n) => (n < 10 ? '0' + n : String(n));
+    if (d > 0)
+        return d + 'd ' + h + 'h ' + pad2(m) + 'm ' + pad2(s) + 's';
+    if (h > 0)
+        return h + 'h ' + pad2(m) + 'm ' + pad2(s) + 's';
+    if (m > 0)
+        return m + 'm ' + pad2(s) + 's';
+    return s + 's';
+}
+/** True when two window snapshots denote the same configured window. */
+function sameWindow(a, b, defaultTz) {
+    if (!a || !b)
+        return false;
+    if (a.pauseAt !== b.pauseAt || a.resumeAt !== b.resumeAt)
+        return false;
+    const ta = (typeof a.timezone === 'string' && a.timezone) || defaultTz;
+    const tb = (typeof b.timezone === 'string' && b.timezone) || defaultTz;
+    return ta === tb;
+}
+/**
+ * First occurrence of wall-clock `hhmm` in `tz`, strictly after `afterMs`,
+ * scanning at most `maxDays` calendar days ahead of the timezone's today.
+ */
+function nextWallInstantAfter(tz, wc, hhmm, afterMs, maxDays) {
+    for (let off = 0; off <= maxDays; off++) {
+        const base = new Date(Date.UTC(wc.y, wc.mo - 1, wc.d + off));
+        const ms = wallToUTC(tz, base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate(), hhmm);
+        if (ms > afterMs)
+            return ms;
+    }
+    return null;
+}
+/**
+ * Compute the next boundary the header countdown should target:
+ * - PAUSED: the active window's resume instant (`action: 'resume'`).
+ * - enabled + WARN/NORMAL: the earliest upcoming pause start (`action: 'pause'`)
+ *   over the configured windows, honouring the global weekday switch, each
+ *   window's own `days` filter, and one-shot "end this save mode" suppression
+ *   of the exact current occurrence.
+ * - disabled / no windows / unknown config: null (badge shows no countdown).
+ *
+ * Pure: reads only the status snapshot and `nowMs`. Never throws.
+ */
+function nextBoundary(st, nowMs) {
+    if (!st || typeof st !== 'object' || !Number.isFinite(nowMs))
+        return null;
+    const now = new Date(nowMs);
+    const cfg = st.config;
+    const defaultTz = cfg && typeof cfg.timezone === 'string' && cfg.timezone.length > 0 ? cfg.timezone : null;
+    // Paused: count down to the resume time of the active window. The resume
+    // instant is resolved per calendar day (handles midnight-crossing windows
+    // such as 23:00-08:00, where "today 08:00" may already be in the past).
+    if (st.state === 'PAUSED' && st.window) {
+        const w = st.window;
+        const tz = (typeof w.timezone === 'string' && w.timezone.length > 0) ? w.timezone : defaultTz;
+        const r = parseHHMM(w.resumeAt);
+        if (!tz || r === null)
+            return null;
+        try {
+            const wc = wallClock(tz, now);
+            const at = nextWallInstantAfter(tz, wc, r, nowMs, 2);
+            return at === null ? null : { at, action: 'resume' };
+        }
+        catch (e) {
+            return null;
+        }
+    }
+    if (st.enabled === false || !cfg || !Array.isArray(cfg.windows) || cfg.windows.length === 0 || !defaultTz)
+        return null;
+    // Global weekday switch: an array (possibly empty = never pause); absent =
+    // every day applies (same rule as computeRawState).
+    const globalDays = Array.isArray(cfg.activeDays) ? cfg.activeDays : null;
+    // One-shot "end this save mode": suppress only the window occurrence whose
+    // resume time is still in the future (the ended current window).
+    const endMs = st.endWindowUntil ? Date.parse(String(st.endWindowUntil)) : NaN;
+    const ended = st.window && Number.isFinite(endMs) && endMs > nowMs ? st.window : null;
+    let best = null;
+    for (const w of cfg.windows) {
+        if (!w || typeof w.pauseAt !== 'string' || typeof w.resumeAt !== 'string')
+            continue;
+        const tz = (typeof w.timezone === 'string' && w.timezone.length > 0) ? w.timezone : defaultTz;
+        const p = parseHHMM(w.pauseAt);
+        const r = parseHHMM(w.resumeAt);
+        if (p === null || r === null || p === r)
+            continue;
+        let wc;
+        try {
+            wc = wallClock(tz, now);
+        }
+        catch (e) {
+            continue;
+        }
+        // Look up to 8 days ahead so weekday filters (global + per-window) always
+        // find the next valid calendar day.
+        for (let off = 0; off <= 8; off++) {
+            const base = new Date(Date.UTC(wc.y, wc.mo - 1, wc.d + off));
+            const y = base.getUTCFullYear(), mo = base.getUTCMonth() + 1, d = base.getUTCDate();
+            const wd = dowNum(new Date(Date.UTC(y, mo - 1, d)).getUTCDay());
+            if (w.days && w.days.length && !w.days.includes(wd))
+                continue;
+            let pMs;
+            try {
+                pMs = wallToUTC(tz, y, mo, d, p);
+            }
+            catch (e) {
+                continue;
+            }
+            if (!(pMs > nowMs))
+                continue;
+            // The global weekday switch is evaluated in the config timezone at the
+            // candidate instant — the same rule the host state machine applies then.
+            if (globalDays !== null) {
+                let gwd;
+                try {
+                    gwd = dowNum(wallClock(defaultTz, new Date(pMs)).weekday);
+                }
+                catch (e) {
+                    continue;
+                }
+                if (!globalDays.includes(gwd))
+                    continue;
+            }
+            if (ended && sameWindow(w, ended, defaultTz) && pMs <= endMs)
+                continue;
+            if (best === null || pMs < best)
+                best = pMs;
+            break;
+        }
+    }
+    return best === null ? null : { at: best, action: 'pause' };
+}
+/**
  * dsh-save-money — Account balance display (host of the header balance UI).
  *
  * Kept as a separate module (inlined into the Client plugin body by
@@ -387,9 +531,13 @@ const zh = {
     settingsTitle: '省钱插件设置',
     headerTitle: 'save-money：{status}（点击进入设置）',
     badgeLabel: '省钱 · {symbol} {text}',
+    countdownPause: '⏳ {time} 后暂停',
+    countdownResume: '⏳ {time} 后继续',
+    countdownIn: '（{time} 后）',
     sectionLabel: '省钱插件',
     settingsHeading: 'save-money 省钱插件',
     showBalance: '显示余额',
+    showCountdown: '显示倒计时',
     modelApplyTitle: '适用模型（勾选 = 窗口内暂停；不勾选 = 豁免）',
     modelApplyHint: '识别失败或未列出的模型（如其他第三方）一律豁免',
     weekdayTitle: '周窗口',
@@ -456,9 +604,13 @@ const en = {
     settingsTitle: 'Save-money settings',
     headerTitle: 'save-money: {status} (click for settings)',
     badgeLabel: 'Save · {symbol} {text}',
+    countdownPause: '⏳ pause in {time}',
+    countdownResume: '⏳ resumes in {time}',
+    countdownIn: ' (in {time})',
     sectionLabel: 'Save-money',
     settingsHeading: 'save-money plugin',
     showBalance: 'Show balance',
+    showCountdown: 'Show countdown',
     modelApplyTitle: 'Apply to models (checked = pause in windows; unchecked = exempt)',
     modelApplyHint: 'Models not recognized or not listed (e.g. other third parties) are always exempt',
     weekdayTitle: 'Weekdays',
@@ -525,9 +677,13 @@ const de = {
     settingsTitle: 'Sparmodus-Einstellungen',
     headerTitle: 'save-money: {status} (klicken für Einstellungen)',
     badgeLabel: 'Sparen · {symbol} {text}',
+    countdownPause: '⏳ Pause in {time}',
+    countdownResume: '⏳ weiter in {time}',
+    countdownIn: ' (in {time})',
     sectionLabel: 'Sparmodus',
     settingsHeading: 'save-money Sparmodus',
     showBalance: 'Guthaben anzeigen',
+    showCountdown: 'Countdown anzeigen',
     modelApplyTitle: 'Gilt für Modelle (aktiviert = in Fenstern pausieren; deaktiviert = ausgenommen)',
     modelApplyHint: 'Nicht erkannte oder nicht aufgeführte Modelle (z. B. andere Drittanbieter) sind immer ausgenommen',
     weekdayTitle: 'Wochentage',
@@ -594,9 +750,13 @@ const fr = {
     settingsTitle: 'Paramètres de l\u2019économie',
     headerTitle: 'save-money : {status} (cliquer pour les paramètres)',
     badgeLabel: 'Économie · {symbol} {text}',
+    countdownPause: '⏳ pause dans {time}',
+    countdownResume: '⏳ reprise dans {time}',
+    countdownIn: ' (dans {time})',
     sectionLabel: 'Économie',
     settingsHeading: 'Extension save-money',
     showBalance: 'Afficher le solde',
+    showCountdown: 'Afficher le compte à rebours',
     modelApplyTitle: 'Appliquer aux modèles (coché = suspendre pendant les fenêtres ; décoché = exempté)',
     modelApplyHint: 'Les modèles non reconnus ou non listés (ex. autres tiers) sont toujours exemptés',
     weekdayTitle: 'Jours',
@@ -663,9 +823,13 @@ const es = {
     settingsTitle: 'Ajustes del ahorro',
     headerTitle: 'save-money: {status} (clic para ajustes)',
     badgeLabel: 'Ahorro · {symbol} {text}',
+    countdownPause: '⏳ pausa en {time}',
+    countdownResume: '⏳ se reanuda en {time}',
+    countdownIn: ' (en {time})',
     sectionLabel: 'Ahorro',
     settingsHeading: 'Extensión save-money',
     showBalance: 'Mostrar saldo',
+    showCountdown: 'Mostrar cuenta atrás',
     modelApplyTitle: 'Aplicar a modelos (marcado = pausar en ventanas; desmarcado = exento)',
     modelApplyHint: 'Los modelos no reconocidos o no listados (p. ej. otros terceros) siempre están exentos',
     weekdayTitle: 'Días',
@@ -732,9 +896,13 @@ const it = {
     settingsTitle: 'Impostazioni risparmio',
     headerTitle: 'save-money: {status} (clic per impostazioni)',
     badgeLabel: 'Risparmio · {symbol} {text}',
+    countdownPause: '⏳ pausa tra {time}',
+    countdownResume: '⏳ riprende tra {time}',
+    countdownIn: ' (tra {time})',
     sectionLabel: 'Risparmio',
     settingsHeading: 'Estensione save-money',
     showBalance: 'Mostra saldo',
+    showCountdown: 'Mostra conto alla rovescia',
     modelApplyTitle: 'Applica ai modelli (selezionato = pausa nelle finestre; deselezionato = esente)',
     modelApplyHint: 'I modelli non riconosciuti o non elencati (es. altri terzi) sono sempre esenti',
     weekdayTitle: 'Giorni',
@@ -801,9 +969,13 @@ const pt = {
     settingsTitle: 'Configurações da economia',
     headerTitle: 'save-money: {status} (clique para configurações)',
     badgeLabel: 'Economia · {symbol} {text}',
+    countdownPause: '⏳ pausa em {time}',
+    countdownResume: '⏳ retoma em {time}',
+    countdownIn: ' (em {time})',
     sectionLabel: 'Economia',
     settingsHeading: 'Extensão save-money',
     showBalance: 'Mostrar saldo',
+    showCountdown: 'Mostrar contagem regressiva',
     modelApplyTitle: 'Aplicar a modelos (marcado = pausar nas janelas; desmarcado = isento)',
     modelApplyHint: 'Modelos não reconhecidos ou não listados (ex. outros terceiros) estão sempre isentos',
     weekdayTitle: 'Dias',
@@ -870,9 +1042,13 @@ const ja = {
     settingsTitle: '節約プラグイン設定',
     headerTitle: 'save-money：{status}（クリックで設定）',
     badgeLabel: '節約 · {symbol} {text}',
+    countdownPause: '⏳ あと {time} で一時停止',
+    countdownResume: '⏳ あと {time} で再開',
+    countdownIn: '（あと {time}）',
     sectionLabel: '節約プラグイン',
     settingsHeading: 'save-money 節約プラグイン',
     showBalance: '残高を表示',
+    showCountdown: 'カウントダウンを表示',
     modelApplyTitle: '適用モデル（チェック = ウィンドウ内で一時停止;外す = 対象外）',
     modelApplyHint: '認識できない・一覧にないモデル（他社など）は常に対象外',
     weekdayTitle: '曜日',
@@ -939,9 +1115,13 @@ const ko = {
     settingsTitle: '절약 플러그인 설정',
     headerTitle: 'save-money: {status}(클릭하여 설정)',
     badgeLabel: '절약 · {symbol} {text}',
+    countdownPause: '⏳ {time} 후 일시정지',
+    countdownResume: '⏳ {time} 후 재개',
+    countdownIn: ' ({time} 후)',
     sectionLabel: '절약 플러그인',
     settingsHeading: 'save-money 절약 플러그인',
     showBalance: '잔액 표시',
+    showCountdown: '카운트다운 표시',
     modelApplyTitle: '적용 모델 (체크 = 창 내 일시중지; 해제 = 면제)',
     modelApplyHint: '인식되지 않거나 목록에 없는 모델(예: 기타 제3자)은 항상 면제',
     weekdayTitle: '요일',
@@ -1008,9 +1188,13 @@ const zhTW = {
     settingsTitle: '省錢外掛設定',
     headerTitle: 'save-money：{status}（點擊進入設定）',
     badgeLabel: '省錢 · {symbol} {text}',
+    countdownPause: '⏳ {time} 後暫停',
+    countdownResume: '⏳ {time} 後繼續',
+    countdownIn: '（{time} 後）',
     sectionLabel: '省錢外掛',
     settingsHeading: 'save-money 省錢外掛',
     showBalance: '顯示餘額',
+    showCountdown: '顯示倒數計時',
     modelApplyTitle: '適用模型（勾選 = 視窗內暫停；不勾選 = 豁免）',
     modelApplyHint: '識別失敗或未列出的模型（如其他第三方）一律豁免',
     weekdayTitle: '週視窗',
@@ -1094,6 +1278,41 @@ function t(currentLang, key, vars) {
 }
 
 /**
+ * dsh-save-money — Client UI: shared ticking clock (src/ui/clock.tsx)
+ *
+ * A single `useNow()` hook drives every live countdown (session-header timer,
+ * floating banner, settings status line). It uses the cordis timer service
+ * passed through client deps: the dynamic plugin sandbox has no browser timer
+ * globals, so the interval is owned by `std:timer` and disposed in the React
+ * effect cleanup.
+ *
+ * The interval is shorter than one second (250 ms) so the displayed whole
+ * seconds stay accurate and the boundary refresh fires within a quarter second
+ * of the real transition; the rendered text still changes exactly once per
+ * second because the formatter works on whole seconds.
+ *
+ * Inlined into the client plugin body at build time (scripts/build.js).
+ */
+/** Factory: build the ticking-clock hook bound to the plugin timer service. */
+function createNowHook(deps) {
+    const timer = deps.timer;
+    const DEFAULT_MS = 250;
+    return function useNow(intervalMs) {
+        const [now, setNow] = React.useState(() => Date.now());
+        React.useEffect(() => {
+            const tick = () => setNow(Date.now());
+            tick();
+            const stop = timer && typeof timer.interval === 'function'
+                ? timer.interval(tick, typeof intervalMs === 'number' ? intervalMs : DEFAULT_MS)
+                : null;
+            return () => { if (typeof stop === 'function')
+                stop(); };
+        }, []);
+        return now;
+    };
+}
+
+/**
  * dsh-save-money — Client UI: status badge (src/ui/badge.tsx)
  *
  * The badge (color / text / symbol) reflects the current save-mode snapshot:
@@ -1132,10 +1351,17 @@ function createFloatingBanner(deps) {
     const FloatingBanner = (props) => {
         const st = props.st;
         const doEndWindow = props.doEndWindow;
+        // The header entry passes its ticking clock down; fall back to render-time
+        // now if the banner is mounted standalone.
+        const now = typeof props.now === 'number' ? props.now : Date.now();
         const isWarn = st.state === 'WARN';
         const isPaused = st.state === 'PAUSED';
         if (!isWarn && !isPaused)
             return null;
+        // Live seconds for the banner text: WARN counts down to the pause,
+        // PAUSED counts down to the automatic resume.
+        const boundary = nextBoundary(st, now);
+        const remainingMs = boundary ? Math.max(0, boundary.at - now) : 0;
         return React.createElement('div', {
             style: {
                 position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)',
@@ -1147,9 +1373,13 @@ function createFloatingBanner(deps) {
                 border: '1px solid var(--dsw-alias-border-l1)',
                 pointerEvents: 'auto',
             },
-        }, React.createElement('span', { style: { pointerEvents: 'none' } }, isPaused
-            ? t('bannerPaused') + (st.window ? ' ' + st.window.resumeAt + t('bannerAutoResume') : '')
-            : t('bannerWarn') + (st.minutesToPause != null ? st.minutesToPause + t('bannerMinutes') : t('bannerMoment'))), React.createElement('button', {
+        }, React.createElement('span', { style: { pointerEvents: 'none', fontVariantNumeric: 'tabular-nums' } }, isPaused
+            ? t('bannerPaused')
+                + (st.window ? ' ' + st.window.resumeAt + t('bannerAutoResume') : '')
+                + (boundary && boundary.action === 'resume' ? t('countdownIn', { time: formatCountdown(remainingMs) }) : '')
+            : t('bannerWarn') + (boundary && boundary.action === 'pause'
+                ? formatCountdown(remainingMs)
+                : (st.minutesToPause != null ? st.minutesToPause + t('bannerMinutes') : t('bannerMoment')))), React.createElement('button', {
             style: {
                 border: 'none', background: isPaused ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-state-warn-primary)', color: '#fff',
                 borderRadius: '999px', padding: '3px 12px', cursor: 'pointer', fontSize: '12px',
@@ -1207,11 +1437,15 @@ function createSettingsView(deps) {
     const detectedTz = deps.detectedTz;
     const DSHButton = deps.DSHButton;
     const badgeInfo = deps.badgeInfo;
+    const useNow = deps.useNow;
     const SettingsView = (props) => {
         const st = props.st;
         const doConfigure = props.doConfigure;
         const doEndWindow = props.doEndWindow || (async () => { });
         const cfg = st.config || {};
+        // Live clock for the countdown appended to the status line (the header
+        // timer ticks independently; this keeps the popover in sync while open).
+        const now = useNow();
         const [tz, setTz] = React.useState(cfg.timezone || detectedTz);
         // Default windows shown when none are configured (fresh install / all
         // windows deleted) — matches the one-click DeepSeek preset (2-minute
@@ -1373,10 +1607,17 @@ function createSettingsView(deps) {
             setMsg(t('savedMsg', { n: clean.length }));
         };
         const b = badgeInfo(st);
+        // DeepShift-style detail in the status row: "Status: Paused (...) ·
+        // ⏳ resumes in 1h 23m 45s". Informational only; the header toggle
+        // ("Show countdown") controls the header timer, not this status detail.
+        const boundary = nextBoundary(st, now);
+        const countdownSuffix = boundary
+            ? ' · ' + t(boundary.action === 'resume' ? 'countdownResume' : 'countdownPause', { time: formatCountdown(Math.max(0, boundary.at - now)) })
+            : '';
         return React.createElement('div', { style: { padding: '12px' } }, 
         // Top: status text + end-this-window button (kept near the top; shown
         // only when a window is active — WARN or PAUSED)
-        React.createElement('div', { style: { margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, React.createElement('span', { style: { fontSize: '13px', fontWeight: 600, color: b.color } }, t('statusPrefix') + b.text + (st.state === 'PAUSED' && st.window ? t('windowSuffix', { a: st.window.pauseAt, b: st.window.resumeAt }) : '')), (st.state === 'WARN' || st.state === 'PAUSED')
+        React.createElement('div', { style: { margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, React.createElement('span', { style: { fontSize: '13px', fontWeight: 600, color: b.color } }, t('statusPrefix') + b.text + (st.state === 'PAUSED' && st.window ? t('windowSuffix', { a: st.window.pauseAt, b: st.window.resumeAt }) : '') + countdownSuffix), (st.state === 'WARN' || st.state === 'PAUSED')
             ? btn(t('endThisWindow'), () => void doEndWindow(), st.state === 'PAUSED')
             : null, st.state === 'PAUSED' ? React.createElement('div', { style: { margin: '6px 0', fontSize: '12px', color: 'var(--dsw-alias-state-error-primary)' } }, t('pausedNote')) : null), 
         // Green status line while "end this save mode" is in effect for the
@@ -1384,7 +1625,7 @@ function createSettingsView(deps) {
         // and how to reset it.
         st.endWindowUntil ? React.createElement('div', { style: { margin: '6px 0 10px', fontSize: '12px', color: 'var(--dsw-alias-state-success-primary)', fontWeight: 600 } }, t('endWindowActive', { a: st.window ? st.window.pauseAt : '', b: st.window ? st.window.resumeAt : '', c: st.window ? st.window.resumeAt : '' })) : null, msg ? React.createElement('div', { style: { margin: '8px 0', fontSize: '12px', color: 'var(--dsw-alias-label-secondary)' } }, msg) : null, 
         // Enable + balance display share one row (two compact switches).
-        React.createElement('div', { style: { margin: '8px 0', display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap' } }, switchRow(t('enable'), !!st.enabled, (v) => void doConfigure({ enabled: v })), switchRow(t('showBalance'), !!cfg.showBalance, (v) => void doConfigure({ showBalance: v }))), 
+        React.createElement('div', { style: { margin: '8px 0', display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap' } }, switchRow(t('enable'), !!st.enabled, (v) => void doConfigure({ enabled: v })), switchRow(t('showBalance'), !!cfg.showBalance, (v) => void doConfigure({ showBalance: v })), switchRow(t('showCountdown'), cfg.showCountdown !== false, (v) => void doConfigure({ showCountdown: v }))), 
         // Model tiers: checked = this tier pauses inside windows; unchecked =
         // exempt. Two rows — official / other — each with flash + pro + vision
         // checkboxes side by side. Default is the official tiers only; after the
@@ -1763,8 +2004,9 @@ function createBarChart(deps) {
  * dsh-save-money — Client UI: session-header entry (src/ui/header.tsx)
  *
  * The single persistent header entry (next to the Session log): the status
- * text, the account balance with its hover detail card, the settings popover,
- * the spend bar-chart popover and the floating pause banner. Registered in the
+ * text, the live pause/resume countdown, the account balance with its hover
+ * detail card, the settings popover, the spend bar-chart popover and the
+ * floating pause banner. Registered in the
  * conversation.session.header.utilities slot by the client body; this file
  * only renders — data and actions flow in through props.
  *
@@ -1779,14 +2021,28 @@ function createHeaderEntry(deps, subs) {
     const t = deps.t;
     const detectedTz = deps.detectedTz;
     const badgeInfo = deps.badgeInfo;
+    const useNow = deps.useNow;
     const { SettingsView, FloatingBanner, BarChart } = subs;
     const HeaderEntry = (props) => {
         const st = props.st;
         const actions = props.actions;
         const onRefresh = props.onRefresh || (() => { });
+        // Live countdown clock: re-renders this entry every 250 ms so the
+        // displayed second stays accurate and boundaries fire promptly.
+        const now = useNow();
         const [open, setOpen] = React.useState(false);
         const [barsOpen, setBarsOpen] = React.useState(false);
         const b = badgeInfo(st);
+        // DeepShift-style countdown to the next pause/resume boundary, computed
+        // from the polled status snapshot (configured windows + state + weekday
+        // filters). Hidden when the "Show countdown" config toggle is off, when
+        // the plugin is disabled, or when no boundary can be computed.
+        const boundary = nextBoundary(st, now);
+        const remainingMs = boundary ? Math.max(0, boundary.at - now) : 0;
+        const showCountdown = !(st.config && st.config.showCountdown === false);
+        const countdownText = boundary && showCountdown
+            ? t(boundary.action === 'resume' ? 'countdownResume' : 'countdownPause', { time: formatCountdown(remainingMs) })
+            : '';
         // "Save" + symbol + status text all use the state color
         const text = React.createElement('span', {
             onClick: () => setOpen(!open),
@@ -1798,6 +2054,41 @@ function createHeaderEntry(deps, subs) {
             },
             title: t('headerTitle', { status: b.text }),
         }, t('badgeLabel', { symbol: b.symbol, text: b.text }));
+        // DeepShift-style countdown: its own element between the Save button and
+        // the balance indicator. Toggled by the "Show countdown" checkbox in the
+        // settings popover, like "Show balance". Tabular numerals keep the
+        // width stable while it ticks once per second.
+        const countdownEl = countdownText
+            ? React.createElement('span', {
+                title: countdownText,
+                style: {
+                    color: b.color, fontSize: '13px', fontWeight: 600, whiteSpace: 'nowrap',
+                    marginRight: '8px', pointerEvents: 'auto', cursor: 'default',
+                    fontVariantNumeric: 'tabular-nums',
+                },
+            }, countdownText)
+            : null;
+        // Arrive-at-boundary refresh: remember the upcoming boundary instant and,
+        // the moment the clock reaches it, force a status refresh so the badge
+        // flips (Working → Paused / Paused → Working) immediately instead of on the
+        // next 30 s poll. A new boundary (after refresh or a config change)
+        // replaces the target; leaving the countdown clears it.
+        const targetRef = React.useRef(0);
+        React.useEffect(() => {
+            if (boundary && boundary.at > now) {
+                targetRef.current = boundary.at;
+                return;
+            }
+            const target = targetRef.current;
+            if (target && now >= target) {
+                targetRef.current = 0;
+                if (typeof onRefresh === 'function')
+                    onRefresh();
+            }
+            else if (!boundary) {
+                targetRef.current = 0;
+            }
+        }, [now, boundary ? boundary.at : 0]);
         // Account balance (DeepSeek /user/balance) next to the status text —
         // hidden when unavailable (no credential / request failed / not the
         // official DeepSeek API). Implemented in src/balance-client.ts.
@@ -1904,7 +2195,7 @@ function createHeaderEntry(deps, subs) {
                     : '¥',
             }))
             : null;
-        return React.createElement('div', { style: { display: 'contents' } }, text, balanceEl
+        return React.createElement('div', { style: { display: 'contents' } }, text, countdownEl, balanceEl
             ? React.createElement('div', {
                 style: { display: 'contents', cursor: 'pointer' },
                 onMouseEnter: updateBalTip,
@@ -1924,7 +2215,7 @@ function createHeaderEntry(deps, subs) {
                     }); // clicking again closes (toggle)
                 },
             }, balanceEl, balCard)
-            : null, pop, chartPopup, React.createElement(FloatingBanner, { st, doEndWindow: actions.doEndWindow }));
+            : null, pop, chartPopup, React.createElement(FloatingBanner, { st, doEndWindow: actions.doEndWindow, now }));
     };
     return HeaderEntry;
 }
@@ -1940,13 +2231,14 @@ function createHeaderEntry(deps, subs) {
  *
  * Inlined into the client plugin body at build time (scripts/build.js): the
  * sub-factories are declared here for standalone type-checking and resolve to
- * the inlined scope at runtime (inline order: badge → banner → settings →
- * barchart → header → index).
+ * the inlined scope at runtime (inline order: clock → badge → banner →
+ * settings → barchart → header → index).
  */
 /** Compose the full client UI from the shared dependencies. */
 function createUi(deps) {
     const badgeInfo = createBadgeInfo(deps);
-    const uiDeps = { ...deps, badgeInfo };
+    const useNow = createNowHook(deps);
+    const uiDeps = { ...deps, badgeInfo, useNow };
     const SettingsView = createSettingsView(uiDeps);
     const FloatingBanner = createFloatingBanner(uiDeps);
     const BarChart = createBarChart(uiDeps);
@@ -2002,7 +2294,10 @@ return {
         catch (e) { /* fall back to Beijing time */ }
         // Client UI bound to the shared deps: the reactive translator reads
         // currentLang at call time, so UI text follows the persisted language.
-        const ui = createUi({ t: translate, detectedTz, DSHButton });
+        // `timer` is passed through so the UI's live countdown hook (useNow) can
+        // tick every 250 ms via the cordis timer service (no browser timer globals
+        // in the dynamic-plugin sandbox).
+        const ui = createUi({ t: translate, detectedTz, DSHButton, timer });
         let snapshot = { enabled: false, state: 'NORMAL', reason: null, window: null, minutesToPause: null, endWindowUntil: null, pauseRecord: null, config: null, balance: null };
         // Last successful balance fetch (ms) — the balance is refreshed on user
         // messages or every 5 minutes, not on every 30s poll.
@@ -2128,13 +2423,17 @@ return {
         slots.inject('conversation.session.header.utilities', () => slots.register({ name: 'conversation.session.header.utilities', id: 'save-money-status-text', order: 5 }, () => {
             const [st, setSt] = useSnap();
             const actions = makeActions(setSt);
+            // Refresh AND re-render so the newest host state is visible at once:
+            // the countdown calls this when it reaches a pause/resume boundary
+            // (the badge must flip on the second, not on the next 30s poll), and
+            // opening the chart forces a fresh balance sample.
+            const refreshNow = async () => { await refresh(); setSt({ ...snapshot }); };
             // The header entry owns its popovers (settings, bar chart, balance
-            // card); refresh is passed in so opening the chart forces a fresh
-            // balance sample (the host 5-min sampler does not push updates).
+            // card); refresh is passed in for the boundary flip and chart opening.
             return React.createElement(ui.HeaderEntry, {
                 st,
                 actions,
-                onRefresh: () => { void refresh(); },
+                onRefresh: () => { void refreshNow(); },
             });
         }));
         // ---- System settings page (settings.section, kept) ----

@@ -44,9 +44,13 @@ save: 'Salvar',
 settingsTitle: 'Configurações da economia',
 headerTitle: 'save-money: {status} (clique para configurações)',
 badgeLabel: 'Economia · {symbol} {text}',
+countdownPause: '⏳ pausa em {time}',
+countdownResume: '⏳ retoma em {time}',
+countdownIn: ' (em {time})',
 sectionLabel: 'Economia',
 settingsHeading: 'Extensão save-money',
 showBalance: 'Mostrar saldo',
+showCountdown: 'Mostrar contagem regressiva',
 modelApplyTitle: 'Aplicar a modelos (marcado = pausar nas janelas; desmarcado = isento)',
 modelApplyHint: 'Modelos não reconhecidos ou não listados (ex. outros terceiros) estão sempre isentos',
   weekdayTitle: 'Dias',
@@ -68,4 +72,3 @@ barsExternal: ' · sem atividade local neste trecho; variação pode vir de outr
 barsTopUp: 'Saldo recarregado (recarga/reembolso) — não contado como gasto',
 barsDisclaimer: 'Estimativa baseada em amostras; a cobrança oficial prevalece',
 }
-

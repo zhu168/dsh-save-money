@@ -53,9 +53,13 @@ export interface Dict {
   settingsTitle: string
   headerTitle: string
   badgeLabel: string
+  countdownPause: string
+  countdownResume: string
+  countdownIn: string
   sectionLabel: string
   settingsHeading: string
   showBalance: string
+  showCountdown: string
   modelApplyTitle: string
   modelApplyHint: string
   applyOfficial: string

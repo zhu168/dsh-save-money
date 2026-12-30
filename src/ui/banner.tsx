@@ -12,6 +12,8 @@
 
 // React is a shell global symbol — use it directly, do not ctx.get('React').
 declare const React: any
+declare function nextBoundary(st: any, nowMs: number): { at: number; action: 'pause' | 'resume' } | null
+declare function formatCountdown(ms: number): string
 
 /** Factory: build the FloatingBanner component bound to a translator. */
 export function createFloatingBanner(deps: any) {
@@ -19,9 +21,16 @@ export function createFloatingBanner(deps: any) {
   const FloatingBanner = (props: any) => {
     const st = props.st
     const doEndWindow = props.doEndWindow
+    // The header entry passes its ticking clock down; fall back to render-time
+    // now if the banner is mounted standalone.
+    const now = typeof props.now === 'number' ? props.now : Date.now()
     const isWarn = st.state === 'WARN'
     const isPaused = st.state === 'PAUSED'
     if (!isWarn && !isPaused) return null
+    // Live seconds for the banner text: WARN counts down to the pause,
+    // PAUSED counts down to the automatic resume.
+    const boundary = nextBoundary(st, now)
+    const remainingMs = boundary ? Math.max(0, boundary.at - now) : 0
     return React.createElement('div', {
       style: {
         position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)',
@@ -34,9 +43,13 @@ export function createFloatingBanner(deps: any) {
         pointerEvents: 'auto',
       },
     },
-      React.createElement('span', { style: { pointerEvents: 'none' } }, isPaused
-        ? t('bannerPaused') + (st.window ? ' ' + st.window.resumeAt + t('bannerAutoResume') : '')
-        : t('bannerWarn') + (st.minutesToPause != null ? st.minutesToPause + t('bannerMinutes') : t('bannerMoment'))),
+      React.createElement('span', { style: { pointerEvents: 'none', fontVariantNumeric: 'tabular-nums' } }, isPaused
+        ? t('bannerPaused')
+          + (st.window ? ' ' + st.window.resumeAt + t('bannerAutoResume') : '')
+          + (boundary && boundary.action === 'resume' ? t('countdownIn', { time: formatCountdown(remainingMs) }) : '')
+        : t('bannerWarn') + (boundary && boundary.action === 'pause'
+            ? formatCountdown(remainingMs)
+            : (st.minutesToPause != null ? st.minutesToPause + t('bannerMinutes') : t('bannerMoment')))),
       React.createElement('button', {
         style: {
           border: 'none', background: isPaused ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-state-warn-primary)', color: '#fff',
