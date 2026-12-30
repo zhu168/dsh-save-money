@@ -531,9 +531,6 @@ const zh = {
     settingsTitle: '省钱插件设置',
     headerTitle: 'save-money：{status}（点击进入设置）',
     badgeLabel: '省钱 · {symbol} {text}',
-    countdownPause: '⏳ {time} 后暂停',
-    countdownResume: '⏳ {time} 后继续',
-    countdownIn: '（{time} 后）',
     sectionLabel: '省钱插件',
     settingsHeading: 'save-money 省钱插件',
     showBalance: '显示余额',
@@ -604,9 +601,6 @@ const en = {
     settingsTitle: 'Save-money settings',
     headerTitle: 'save-money: {status} (click for settings)',
     badgeLabel: 'Save · {symbol} {text}',
-    countdownPause: '⏳ pause in {time}',
-    countdownResume: '⏳ resumes in {time}',
-    countdownIn: ' (in {time})',
     sectionLabel: 'Save-money',
     settingsHeading: 'save-money plugin',
     showBalance: 'Show balance',
@@ -677,9 +671,6 @@ const de = {
     settingsTitle: 'Sparmodus-Einstellungen',
     headerTitle: 'save-money: {status} (klicken für Einstellungen)',
     badgeLabel: 'Sparen · {symbol} {text}',
-    countdownPause: '⏳ Pause in {time}',
-    countdownResume: '⏳ weiter in {time}',
-    countdownIn: ' (in {time})',
     sectionLabel: 'Sparmodus',
     settingsHeading: 'save-money Sparmodus',
     showBalance: 'Guthaben anzeigen',
@@ -750,9 +741,6 @@ const fr = {
     settingsTitle: 'Paramètres de l\u2019économie',
     headerTitle: 'save-money : {status} (cliquer pour les paramètres)',
     badgeLabel: 'Économie · {symbol} {text}',
-    countdownPause: '⏳ pause dans {time}',
-    countdownResume: '⏳ reprise dans {time}',
-    countdownIn: ' (dans {time})',
     sectionLabel: 'Économie',
     settingsHeading: 'Extension save-money',
     showBalance: 'Afficher le solde',
@@ -823,9 +811,6 @@ const es = {
     settingsTitle: 'Ajustes del ahorro',
     headerTitle: 'save-money: {status} (clic para ajustes)',
     badgeLabel: 'Ahorro · {symbol} {text}',
-    countdownPause: '⏳ pausa en {time}',
-    countdownResume: '⏳ se reanuda en {time}',
-    countdownIn: ' (en {time})',
     sectionLabel: 'Ahorro',
     settingsHeading: 'Extensión save-money',
     showBalance: 'Mostrar saldo',
@@ -896,9 +881,6 @@ const it = {
     settingsTitle: 'Impostazioni risparmio',
     headerTitle: 'save-money: {status} (clic per impostazioni)',
     badgeLabel: 'Risparmio · {symbol} {text}',
-    countdownPause: '⏳ pausa tra {time}',
-    countdownResume: '⏳ riprende tra {time}',
-    countdownIn: ' (tra {time})',
     sectionLabel: 'Risparmio',
     settingsHeading: 'Estensione save-money',
     showBalance: 'Mostra saldo',
@@ -969,9 +951,6 @@ const pt = {
     settingsTitle: 'Configurações da economia',
     headerTitle: 'save-money: {status} (clique para configurações)',
     badgeLabel: 'Economia · {symbol} {text}',
-    countdownPause: '⏳ pausa em {time}',
-    countdownResume: '⏳ retoma em {time}',
-    countdownIn: ' (em {time})',
     sectionLabel: 'Economia',
     settingsHeading: 'Extensão save-money',
     showBalance: 'Mostrar saldo',
@@ -1042,9 +1021,6 @@ const ja = {
     settingsTitle: '節約プラグイン設定',
     headerTitle: 'save-money：{status}（クリックで設定）',
     badgeLabel: '節約 · {symbol} {text}',
-    countdownPause: '⏳ あと {time} で一時停止',
-    countdownResume: '⏳ あと {time} で再開',
-    countdownIn: '（あと {time}）',
     sectionLabel: '節約プラグイン',
     settingsHeading: 'save-money 節約プラグイン',
     showBalance: '残高を表示',
@@ -1115,9 +1091,6 @@ const ko = {
     settingsTitle: '절약 플러그인 설정',
     headerTitle: 'save-money: {status}(클릭하여 설정)',
     badgeLabel: '절약 · {symbol} {text}',
-    countdownPause: '⏳ {time} 후 일시정지',
-    countdownResume: '⏳ {time} 후 재개',
-    countdownIn: ' ({time} 후)',
     sectionLabel: '절약 플러그인',
     settingsHeading: 'save-money 절약 플러그인',
     showBalance: '잔액 표시',
@@ -1188,9 +1161,6 @@ const zhTW = {
     settingsTitle: '省錢外掛設定',
     headerTitle: 'save-money：{status}（點擊進入設定）',
     badgeLabel: '省錢 · {symbol} {text}',
-    countdownPause: '⏳ {time} 後暫停',
-    countdownResume: '⏳ {time} 後繼續',
-    countdownIn: '（{time} 後）',
     sectionLabel: '省錢外掛',
     settingsHeading: 'save-money 省錢外掛',
     showBalance: '顯示餘額',
@@ -1351,17 +1321,10 @@ function createFloatingBanner(deps) {
     const FloatingBanner = (props) => {
         const st = props.st;
         const doEndWindow = props.doEndWindow;
-        // The header entry passes its ticking clock down; fall back to render-time
-        // now if the banner is mounted standalone.
-        const now = typeof props.now === 'number' ? props.now : Date.now();
         const isWarn = st.state === 'WARN';
         const isPaused = st.state === 'PAUSED';
         if (!isWarn && !isPaused)
             return null;
-        // Live seconds for the banner text: WARN counts down to the pause,
-        // PAUSED counts down to the automatic resume.
-        const boundary = nextBoundary(st, now);
-        const remainingMs = boundary ? Math.max(0, boundary.at - now) : 0;
         return React.createElement('div', {
             style: {
                 position: 'fixed', top: '12px', left: '50%', transform: 'translateX(-50%)',
@@ -1373,13 +1336,9 @@ function createFloatingBanner(deps) {
                 border: '1px solid var(--dsw-alias-border-l1)',
                 pointerEvents: 'auto',
             },
-        }, React.createElement('span', { style: { pointerEvents: 'none', fontVariantNumeric: 'tabular-nums' } }, isPaused
-            ? t('bannerPaused')
-                + (st.window ? ' ' + st.window.resumeAt + t('bannerAutoResume') : '')
-                + (boundary && boundary.action === 'resume' ? t('countdownIn', { time: formatCountdown(remainingMs) }) : '')
-            : t('bannerWarn') + (boundary && boundary.action === 'pause'
-                ? formatCountdown(remainingMs)
-                : (st.minutesToPause != null ? st.minutesToPause + t('bannerMinutes') : t('bannerMoment')))), React.createElement('button', {
+        }, React.createElement('span', { style: { pointerEvents: 'none' } }, isPaused
+            ? t('bannerPaused') + (st.window ? ' ' + st.window.resumeAt + t('bannerAutoResume') : '')
+            : t('bannerWarn') + (st.minutesToPause != null ? st.minutesToPause + t('bannerMinutes') : t('bannerMoment'))), React.createElement('button', {
             style: {
                 border: 'none', background: isPaused ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-state-warn-primary)', color: '#fff',
                 borderRadius: '999px', padding: '3px 12px', cursor: 'pointer', fontSize: '12px',
@@ -1437,15 +1396,11 @@ function createSettingsView(deps) {
     const detectedTz = deps.detectedTz;
     const DSHButton = deps.DSHButton;
     const badgeInfo = deps.badgeInfo;
-    const useNow = deps.useNow;
     const SettingsView = (props) => {
         const st = props.st;
         const doConfigure = props.doConfigure;
         const doEndWindow = props.doEndWindow || (async () => { });
         const cfg = st.config || {};
-        // Live clock for the countdown appended to the status line (the header
-        // timer ticks independently; this keeps the popover in sync while open).
-        const now = useNow();
         const [tz, setTz] = React.useState(cfg.timezone || detectedTz);
         // Default windows shown when none are configured (fresh install / all
         // windows deleted) — matches the one-click DeepSeek preset (2-minute
@@ -1607,17 +1562,10 @@ function createSettingsView(deps) {
             setMsg(t('savedMsg', { n: clean.length }));
         };
         const b = badgeInfo(st);
-        // DeepShift-style detail in the status row: "Status: Paused (...) ·
-        // ⏳ resumes in 1h 23m 45s". Informational only; the header toggle
-        // ("Show countdown") controls the header timer, not this status detail.
-        const boundary = nextBoundary(st, now);
-        const countdownSuffix = boundary
-            ? ' · ' + t(boundary.action === 'resume' ? 'countdownResume' : 'countdownPause', { time: formatCountdown(Math.max(0, boundary.at - now)) })
-            : '';
         return React.createElement('div', { style: { padding: '12px' } }, 
         // Top: status text + end-this-window button (kept near the top; shown
         // only when a window is active — WARN or PAUSED)
-        React.createElement('div', { style: { margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, React.createElement('span', { style: { fontSize: '13px', fontWeight: 600, color: b.color } }, t('statusPrefix') + b.text + (st.state === 'PAUSED' && st.window ? t('windowSuffix', { a: st.window.pauseAt, b: st.window.resumeAt }) : '') + countdownSuffix), (st.state === 'WARN' || st.state === 'PAUSED')
+        React.createElement('div', { style: { margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, React.createElement('span', { style: { fontSize: '13px', fontWeight: 600, color: b.color } }, t('statusPrefix') + b.text + (st.state === 'PAUSED' && st.window ? t('windowSuffix', { a: st.window.pauseAt, b: st.window.resumeAt }) : '')), (st.state === 'WARN' || st.state === 'PAUSED')
             ? btn(t('endThisWindow'), () => void doEndWindow(), st.state === 'PAUSED')
             : null, st.state === 'PAUSED' ? React.createElement('div', { style: { margin: '6px 0', fontSize: '12px', color: 'var(--dsw-alias-state-error-primary)' } }, t('pausedNote')) : null), 
         // Green status line while "end this save mode" is in effect for the
@@ -2035,13 +1983,15 @@ function createHeaderEntry(deps, subs) {
         const b = badgeInfo(st);
         // DeepShift-style countdown to the next pause/resume boundary, computed
         // from the polled status snapshot (configured windows + state + weekday
-        // filters). Hidden when the "Show countdown" config toggle is off, when
-        // the plugin is disabled, or when no boundary can be computed.
+        // filters). The counter is a bare duration (`2h 55m 12s`) — the adjacent
+        // Save badge already says whether it is counting down to a pause or to a
+        // resume. Hidden when the "Show countdown" config toggle is off, when the
+        // plugin is disabled, or when no boundary can be computed.
         const boundary = nextBoundary(st, now);
         const remainingMs = boundary ? Math.max(0, boundary.at - now) : 0;
         const showCountdown = !(st.config && st.config.showCountdown === false);
         const countdownText = boundary && showCountdown
-            ? t(boundary.action === 'resume' ? 'countdownResume' : 'countdownPause', { time: formatCountdown(remainingMs) })
+            ? formatCountdown(remainingMs)
             : '';
         // "Save" + symbol + status text all use the state color
         const text = React.createElement('span', {
@@ -2055,9 +2005,9 @@ function createHeaderEntry(deps, subs) {
             title: t('headerTitle', { status: b.text }),
         }, t('badgeLabel', { symbol: b.symbol, text: b.text }));
         // DeepShift-style countdown: its own element between the Save button and
-        // the balance indicator. Toggled by the "Show countdown" checkbox in the
-        // settings popover, like "Show balance". Tabular numerals keep the
-        // width stable while it ticks once per second.
+        // the balance indicator, showing only the remaining duration. Toggled by
+        // the "Show countdown" checkbox in the settings popover, like "Show
+        // balance". Tabular numerals keep the width stable while it ticks.
         const countdownEl = countdownText
             ? React.createElement('span', {
                 title: countdownText,
@@ -2215,7 +2165,7 @@ function createHeaderEntry(deps, subs) {
                     }); // clicking again closes (toggle)
                 },
             }, balanceEl, balCard)
-            : null, pop, chartPopup, React.createElement(FloatingBanner, { st, doEndWindow: actions.doEndWindow, now }));
+            : null, pop, chartPopup, React.createElement(FloatingBanner, { st, doEndWindow: actions.doEndWindow }));
     };
     return HeaderEntry;
 }

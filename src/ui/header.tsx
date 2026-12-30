@@ -44,13 +44,15 @@ export function createHeaderEntry(deps: any, subs: any) {
     const b = badgeInfo(st)
     // DeepShift-style countdown to the next pause/resume boundary, computed
     // from the polled status snapshot (configured windows + state + weekday
-    // filters). Hidden when the "Show countdown" config toggle is off, when
-    // the plugin is disabled, or when no boundary can be computed.
+    // filters). The counter is a bare duration (`2h 55m 12s`) — the adjacent
+    // Save badge already says whether it is counting down to a pause or to a
+    // resume. Hidden when the "Show countdown" config toggle is off, when the
+    // plugin is disabled, or when no boundary can be computed.
     const boundary = nextBoundary(st, now)
     const remainingMs = boundary ? Math.max(0, boundary.at - now) : 0
     const showCountdown = !(st.config && st.config.showCountdown === false)
     const countdownText = boundary && showCountdown
-      ? t(boundary.action === 'resume' ? 'countdownResume' : 'countdownPause', { time: formatCountdown(remainingMs) })
+      ? formatCountdown(remainingMs)
       : ''
     // "Save" + symbol + status text all use the state color
     const text = React.createElement('span', {
@@ -64,9 +66,9 @@ export function createHeaderEntry(deps: any, subs: any) {
       title: t('headerTitle', { status: b.text }),
     }, t('badgeLabel', { symbol: b.symbol, text: b.text }))
     // DeepShift-style countdown: its own element between the Save button and
-    // the balance indicator. Toggled by the "Show countdown" checkbox in the
-    // settings popover, like "Show balance". Tabular numerals keep the
-    // width stable while it ticks once per second.
+    // the balance indicator, showing only the remaining duration. Toggled by
+    // the "Show countdown" checkbox in the settings popover, like "Show
+    // balance". Tabular numerals keep the width stable while it ticks.
     const countdownEl = countdownText
       ? React.createElement('span', {
           title: countdownText,
@@ -235,7 +237,7 @@ export function createHeaderEntry(deps: any, subs: any) {
         : null,
       pop,
       chartPopup,
-      React.createElement(FloatingBanner, { st, doEndWindow: actions.doEndWindow, now }),
+      React.createElement(FloatingBanner, { st, doEndWindow: actions.doEndWindow }),
     )
   }
   return HeaderEntry
