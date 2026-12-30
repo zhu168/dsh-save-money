@@ -19,7 +19,7 @@ const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const plugin = await import('../plugin/index.js')
 
-/** Minimal Cordis-like context: tools + webServer + timer + effect() capture. */
+/** Minimal Cordis-like context: tools + webServer + std:timer + effect() capture. */
 function makeCtx(overrides = {}) {
   const tools = {
     registered: [],
@@ -63,7 +63,7 @@ function makeCtx(overrides = {}) {
     },
     _disposers: [],
     _injected: [],
-    timer: timerSvc,
+    std: { timer: timerSvc },
     ...overrides.ctx,
   }
   return { ctx, tools, routes, timers }
@@ -71,7 +71,7 @@ function makeCtx(overrides = {}) {
 
 /**
  * Official bundle timing regression (v1.2.4 -> v1.2.5): the plugin row only
- * injects timer, so in the official form apply() can run BEFORE webServer is
+ * injects std:timer, so in the official form apply() can run BEFORE webServer is
  * registered. The Host must wait via ctx.inject(['webServer']) and register
  * the /save-money routes as soon as the service appears — otherwise the
  * bundled Client half gets 404s and the Enable checkbox silently fails.
@@ -117,8 +117,17 @@ test('official apply: registers HTTP routes via ctx.inject when webServer arrive
 
 test('official module exports name / inject / apply', () => {
   assert.equal(plugin.name, 'dsh-save-money')
-  assert.deepEqual(plugin.inject, ['timer'])
+  assert.deepEqual(plugin.inject, ['std:timer'])
   assert.equal(typeof plugin.apply, 'function')
+})
+
+test('official bundles use the DSH 0.4 std:timer service', () => {
+  const host = readFileSync(join(root, 'plugin', 'index.js'), 'utf8')
+  const client = readFileSync(join(root, 'plugin', 'client.js'), 'utf8')
+  assert.match(host, /export const inject = \['std:timer'\]/)
+  assert.match(client, /inject: \['std:timer'\]/)
+  assert.doesNotMatch(host, /\bctx\.timer\b/)
+  assert.doesNotMatch(client, /\bctx\.timer\b/)
 })
 
 test('official apply: registers 4 tools through ctx.tools and the webServer route', async () => {
@@ -325,7 +334,7 @@ function makeMemFs(files = {}) {
 
 /** Run one captured boot timeout (the 100ms loadConfig) and settle it. */
 function fireBootTimeout(ctx) {
-  const boot = (ctx.timer._timers || []).find((t) => t.kind === 'timeout')
+  const boot = (ctx.std.timer._timers || []).find((t) => t.kind === 'timeout')
   assert.ok(boot, 'a boot timeout was registered')
   boot.fn()
 }
@@ -479,7 +488,7 @@ test('config resolution: late fs service (the second-machine bug) still loads co
   try {
     await plugin.apply(ctx)
     // No boot timer fired yet; fire it now — loadConfig finds no fs and skips.
-    const boot = (ctx.timer._timers || []).find((t) => t.kind === 'timeout')
+    const boot = (ctx.std.timer._timers || []).find((t) => t.kind === 'timeout')
     assert.ok(boot, 'boot timeout registered')
     boot.fn()
     await new Promise((r) => setTimeout(r, 20))
@@ -628,7 +637,7 @@ async function applyWithHistory({ home, key, historyJson }) {
   const { ctx, routes } = makeCtx(overrides)
   await plugin.apply(ctx)
   // fire boot timeout → loadBalanceHistory runs
-  const boot = (ctx.timer._timers || []).find((t) => t.kind === 'timeout')
+  const boot = (ctx.std.timer._timers || []).find((t) => t.kind === 'timeout')
   assert.ok(boot)
   boot.fn()
   await new Promise((r) => setTimeout(r, 20))
@@ -732,7 +741,7 @@ test('persistence: the 5-min write throttle persists a recorded sample (regressi
     // Fire the 5-minute write throttle interval → the dirty flag must be
     // visible on the shared state (regression: it lived on a local flag and
     // both persist call sites were dead code).
-    for (const t of (ctx.timer._timers || [])) {
+    for (const t of (ctx.std.timer._timers || [])) {
       if (t.kind === 'interval' && t.ms === 300000) t.fn()
     }
     await new Promise((r) => setTimeout(r, 20))
@@ -769,13 +778,13 @@ test('persistence: a transient credential failure keeps the persisted history (r
   }
   const { ctx, routes } = makeCtx(overrides)
   await plugin.apply(ctx)
-  const boot = (ctx.timer._timers || []).find((t) => t.kind === 'timeout')
+  const boot = (ctx.std.timer._timers || []).find((t) => t.kind === 'timeout')
   assert.ok(boot)
   boot.fn()
   await new Promise((r) => setTimeout(r, 20))
   // Fire the write throttle: with no resolved key, persist must skip the
   // write instead of overwriting the file with a placeholder fingerprint.
-  for (const t of (ctx.timer._timers || [])) {
+  for (const t of (ctx.std.timer._timers || [])) {
     if (t.kind === 'interval' && t.ms === 300000) t.fn()
   }
   await new Promise((r) => setTimeout(r, 20))

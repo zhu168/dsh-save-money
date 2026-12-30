@@ -47,6 +47,7 @@ badgeLabel: 'Économie · {symbol} {text}',
 sectionLabel: 'Économie',
 settingsHeading: 'Extension save-money',
 showBalance: 'Afficher le solde',
+showCountdown: 'Afficher le compte à rebours',
 modelApplyTitle: 'Appliquer aux modèles (coché = suspendre pendant les fenêtres ; décoché = exempté)',
 modelApplyHint: 'Les modèles non reconnus ou non listés (ex. autres tiers) sont toujours exemptés',
   weekdayTitle: 'Jours',
@@ -68,4 +69,3 @@ barsExternal: ' · aucune activité locale dans cette fenêtre ; variation peut 
 barsTopUp: 'Solde rechargé (recharge/remboursement) — non compté comme dépense',
 barsDisclaimer: 'Estimation à partir d\u2019échantillons ; la facturation officielle fait foi',
 }
-

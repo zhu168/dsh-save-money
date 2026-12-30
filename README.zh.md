@@ -71,6 +71,8 @@ stateDiagram-v2
 
 DeepSeek Harness 的官方插件形态是**导出 `apply` 的模块 + cordis.yml 挂载**（见 [DSH 官方教程](https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/user/develop/basic/index.md)）。既可以从 **npm** 安装（一行命令，推荐），也可以从本仓库构建（下面的三种方式：`--patch` 快速试用、bundle 打包分发、link + HMR 热重载开发调试形态）。所有官方形态安装的都是**完整插件**：Host 半边（调度、闸门、目标冻结、工具、HTTP 端点）**和**浏览器界面（状态文字、横幅、设置页）都在，界面自动加载，**不需要 AI 辅助安装**。
 
+> **兼容性：** DSH `^0.4.0-rc.1`。DSH 0.4 把 timer 服务迁移到 `std:timer`；本版本已迁移 Host 与 Client 两侧，并在 `plugin/package.json`（`engines.dsh`）声明该要求。仍在使用 DSH 0.2/0.3 请安装旧版插件。
+
 
 ### npm方式安装：从 npm 安装（推荐）
 

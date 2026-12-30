@@ -47,6 +47,7 @@ badgeLabel: '省錢 · {symbol} {text}',
 sectionLabel: '省錢外掛',
 settingsHeading: 'save-money 省錢外掛',
 showBalance: '顯示餘額',
+showCountdown: '顯示倒數計時',
 modelApplyTitle: '適用模型（勾選 = 視窗內暫停；不勾選 = 豁免）',
 modelApplyHint: '識別失敗或未列出的模型（如其他第三方）一律豁免',
   weekdayTitle: '週視窗',
@@ -68,4 +69,3 @@ barsExternal: ' · 本視窗無本環境活動，變動可能來自其他環境'
 barsTopUp: '餘額回升（儲值/退款），未計入消費分析',
 barsDisclaimer: '數據為採樣計算獲得僅供參考，實際以官方數據為準',
 }
-

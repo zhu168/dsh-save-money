@@ -2,8 +2,9 @@
  * dsh-save-money — Client UI: session-header entry (src/ui/header.tsx)
  *
  * The single persistent header entry (next to the Session log): the status
- * text, the account balance with its hover detail card, the settings popover,
- * the spend bar-chart popover and the floating pause banner. Registered in the
+ * text, the live pause/resume countdown, the account balance with its hover
+ * detail card, the settings popover, the spend bar-chart popover and the
+ * floating pause banner. Registered in the
  * conversation.session.header.utilities slot by the client body; this file
  * only renders — data and actions flow in through props.
  *
@@ -20,21 +21,39 @@ declare function wallClock(tz: string, date: Date): { y: number; mo: number; d: 
 declare function renderBalanceElement(balance: any, React: any): any | null
 declare function balanceDetailLines(balance: any, labels?: { h1: string; m10: string; h24: string }): string[] | null
 declare function currencySymbol(currency: string): string
+declare function nextBoundary(st: any, nowMs: number): { at: number; action: 'pause' | 'resume' } | null
+declare function formatCountdown(ms: number): string
 
 /** Factory: build the HeaderEntry component bound to client deps + UI pieces. */
 export function createHeaderEntry(deps: any, subs: any) {
   const t = deps.t
   const detectedTz = deps.detectedTz
   const badgeInfo = deps.badgeInfo
+  const useNow = deps.useNow
   const { SettingsView, FloatingBanner, BarChart } = subs
 
   const HeaderEntry = (props: any) => {
     const st = props.st
     const actions = props.actions
     const onRefresh = props.onRefresh || (() => {})
+    // Live countdown clock: re-renders this entry every 250 ms so the
+    // displayed second stays accurate and boundaries fire promptly.
+    const now = useNow()
     const [open, setOpen] = React.useState(false)
     const [barsOpen, setBarsOpen] = React.useState(false)
     const b = badgeInfo(st)
+    // DeepShift-style countdown to the next pause/resume boundary, computed
+    // from the polled status snapshot (configured windows + state + weekday
+    // filters). The counter is a bare duration (`2h 55m 12s`) — the adjacent
+    // Save badge already says whether it is counting down to a pause or to a
+    // resume. Hidden when the "Show countdown" config toggle is off, when the
+    // plugin is disabled, or when no boundary can be computed.
+    const boundary = nextBoundary(st, now)
+    const remainingMs = boundary ? Math.max(0, boundary.at - now) : 0
+    const showCountdown = !(st.config && st.config.showCountdown === false)
+    const countdownText = boundary && showCountdown
+      ? formatCountdown(remainingMs)
+      : ''
     // "Save" + symbol + status text all use the state color
     const text = React.createElement('span', {
       onClick: () => setOpen(!open),
@@ -46,6 +65,39 @@ export function createHeaderEntry(deps: any, subs: any) {
       },
       title: t('headerTitle', { status: b.text }),
     }, t('badgeLabel', { symbol: b.symbol, text: b.text }))
+    // DeepShift-style countdown: its own element between the Save button and
+    // the balance indicator, showing only the remaining duration. Toggled by
+    // the "Show countdown" checkbox in the settings popover, like "Show
+    // balance". Tabular numerals keep the width stable while it ticks.
+    const countdownEl = countdownText
+      ? React.createElement('span', {
+          title: countdownText,
+          style: {
+            color: b.color, fontSize: '13px', fontWeight: 600, whiteSpace: 'nowrap',
+            marginRight: '8px', pointerEvents: 'auto', cursor: 'default',
+            fontVariantNumeric: 'tabular-nums',
+          },
+        }, countdownText)
+      : null
+    // Arrive-at-boundary refresh: remember the upcoming boundary instant and,
+    // the moment the clock reaches it, force a status refresh so the badge
+    // flips (Working → Paused / Paused → Working) immediately instead of on the
+    // next 30 s poll. A new boundary (after refresh or a config change)
+    // replaces the target; leaving the countdown clears it.
+    const targetRef = React.useRef(0)
+    React.useEffect(() => {
+      if (boundary && boundary.at > now) {
+        targetRef.current = boundary.at
+        return
+      }
+      const target = targetRef.current
+      if (target && now >= target) {
+        targetRef.current = 0
+        if (typeof onRefresh === 'function') onRefresh()
+      } else if (!boundary) {
+        targetRef.current = 0
+      }
+    }, [now, boundary ? boundary.at : 0])
     // Account balance (DeepSeek /user/balance) next to the status text —
     // hidden when unavailable (no credential / request failed / not the
     // official DeepSeek API). Implemented in src/balance-client.ts.
@@ -161,6 +213,7 @@ export function createHeaderEntry(deps: any, subs: any) {
       : null
     return React.createElement('div', { style: { display: 'contents' } },
       text,
+      countdownEl,
       balanceEl
         ? React.createElement('div', {
             style: { display: 'contents', cursor: 'pointer' },

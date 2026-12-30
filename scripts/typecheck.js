@@ -48,7 +48,7 @@ for (const l of ['types', 'zh', 'en', 'de', 'fr', 'es', 'it', 'pt', 'ja', 'ko', 
   rootNames.push(join(root, 'src', 'i18n', l + '.ts'))
 }
 // Client UI modules (per-component factories + composition root)
-for (const f of ['badge', 'banner', 'settings', 'barchart', 'header', 'index']) {
+for (const f of ['clock', 'badge', 'banner', 'settings', 'barchart', 'header', 'index']) {
   rootNames.push(join(root, 'src', 'ui', f + '.tsx'))
 }
 for (const name of ['host', 'client']) {

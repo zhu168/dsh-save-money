@@ -21,7 +21,7 @@
  * Experience notes:
  * - React / host are Client Builtin GLOBAL symbols — use them directly, do not
  *   ctx.get('React').
- * - slots / timer are Services — go through ctx.get / inject.
+ * - slots / std:timer are Services — go through ctx.get / inject.
  * - The dynamic Client half has no browser timer globals (no setInterval) —
  *   use the timer service, and in React effects dispose via the cleanup.
  * - There is no "open settings panel" Client Event — the popover is drawn by
@@ -69,10 +69,10 @@ const translate = (key: string, vars?: Record<string, string | number>): string 
 declare function createUi(deps: any): any
 
 return {
-  inject: ['timer'],
+  inject: ['std:timer'],
   async apply(ctx: any) {
     const slots = ctx.get('slots')
-    const timer = ctx.timer
+    const timer = ctx.std.timer
     if (!React || !slots || !timer) {
       console.error('[save-money] client apply aborted')
       return
@@ -116,7 +116,10 @@ return {
 
     // Client UI bound to the shared deps: the reactive translator reads
     // currentLang at call time, so UI text follows the persisted language.
-    const ui = createUi({ t: translate, detectedTz, DSHButton })
+    // `timer` is passed through so the UI's live countdown hook (useNow) can
+    // tick every 250 ms via the cordis timer service (no browser timer globals
+    // in the dynamic-plugin sandbox).
+    const ui = createUi({ t: translate, detectedTz, DSHButton, timer })
 
     let snapshot: any = { enabled: false, state: 'NORMAL', reason: null, window: null, minutesToPause: null, endWindowUntil: null, pauseRecord: null, config: null, balance: null }
     // Last successful balance fetch (ms) — the balance is refreshed on user
@@ -234,13 +237,17 @@ return {
       () => {
         const [st, setSt] = useSnap()
         const actions = makeActions(setSt)
+        // Refresh AND re-render so the newest host state is visible at once:
+        // the countdown calls this when it reaches a pause/resume boundary
+        // (the badge must flip on the second, not on the next 30s poll), and
+        // opening the chart forces a fresh balance sample.
+        const refreshNow = async () => { await refresh(); setSt({ ...snapshot }) }
         // The header entry owns its popovers (settings, bar chart, balance
-        // card); refresh is passed in so opening the chart forces a fresh
-        // balance sample (the host 5-min sampler does not push updates).
+        // card); refresh is passed in for the boundary flip and chart opening.
         return React.createElement(ui.HeaderEntry, {
           st,
           actions,
-          onRefresh: () => { void refresh() },
+          onRefresh: () => { void refreshNow() },
         })
       }
     ))

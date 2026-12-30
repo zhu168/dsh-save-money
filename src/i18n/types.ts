@@ -56,6 +56,7 @@ export interface Dict {
   sectionLabel: string
   settingsHeading: string
   showBalance: string
+  showCountdown: string
   modelApplyTitle: string
   modelApplyHint: string
   applyOfficial: string

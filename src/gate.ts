@@ -18,7 +18,7 @@
  *    registered at the chain tail; the suspend happens before the actual
  *    adapterStream).
  *  - The sandbox has no Node timer globals (setTimeout throws and fails the
- *    turn as "this run failed"); ctx.timer.timeout is a fiber effect and can
+ *    turn as "this run failed"); ctx.std.timer.timeout is a fiber effect and can
  *    still throw when registered inside an agent-turn fiber context. So
  *    waiting is EVENT-DRIVEN: suspending = registering the resolve into
  *    gateWaiters, woken by: ① the 60s tick (registered in the plugin apply

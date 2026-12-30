@@ -3,7 +3,7 @@
  * code.host and the official plugin/index.js bundle form).
  *
  * Time-window scheduling + goal freeze/resume + PauseRecord + tools + RPC.
- * Dependencies: timer (injected), agents / goals / fs (optional via ctx.get).
+ * Dependencies: std:timer (injected), agents / goals / fs (optional via ctx.get).
  * The request-level gate (user requirement: "paused = no API requests at
  * all") lives in src/gate.ts; Goals.pause is the second layer (turn-boundary
  * freeze, state preserved).
@@ -46,9 +46,11 @@ interface CtxLike {
   on(event: string, listener: (...args: any[]) => any, opts?: any): () => void
   effect(fn: () => void | (() => void)): void
   inject?(deps: string[], callback: (ctx: any) => void): any
-  timer: {
-    timeout(fn: () => void, ms: number): any
-    interval(fn: () => void, ms: number): any
+  std: {
+    timer: {
+      timeout(fn: () => void, ms: number): any
+      interval(fn: () => void, ms: number): any
+    }
   }
 }
 
@@ -76,7 +78,7 @@ declare function registerHttpEndpoints(ws: any, deps: any): (() => void) | void
 declare function createToolRegistrar(deps: any): void
 
 return {
-  inject: ['timer'],
+  inject: ['std:timer'],
   apply(ctx: CtxLike) {
     // ---- Config (moved to src/config.ts) ----
     // The config controller owns defaults, validation, load/persist and the
@@ -200,12 +202,12 @@ return {
     })
 
     // ---------- Startup reconciliation + owned timers ----------
-    // ctx.timer.timeout/interval are fiber effects cleaned up automatically on
+    // ctx.std.timer.timeout/interval are fiber effects cleaned up automatically on
     // dispose, but hot-updates (run/update) must not rely on that: save both
     // disposers and call them explicitly in the unload effect, so a repeated
     // update can never leak a 60s tick or a boot timeout.
     ctx.effect(() => {
-      const boot = ctx.timer.timeout(() => {
+      const boot = ctx.std.timer.timeout(() => {
         // Load the persisted config first, then run startup reconciliation.
         // Balance history loads in parallel (keyId-gated; independent of config).
         void loadConfig().then(() => {
@@ -216,7 +218,7 @@ return {
         })
         void tracker.load()
       }, 100)
-      const tick = ctx.timer.interval(() => {
+      const tick = ctx.std.timer.interval(() => {
         try {
           // Fallback release: whenever the gate is open (window ended /
           // disabled / end-window active) wake the waiters — this MUST run
@@ -316,7 +318,7 @@ return {
       ctx.effect(() => harnessApi.handle('save-money/configure', async (args: any) => applyConfig(unwrap(args) || {})))
     }
     const webServer = ctx.get('webServer')
-    // The plugin row only injects timer, so in the official bundle form apply()
+    // The plugin row only injects std:timer, so in the official bundle form apply()
     // can run BEFORE the webServer service is registered. Register the HTTP
     // endpoints via Cordis' inject() dependency waiting — it runs the callback
     // as soon as webServer is available, so the bundled Client half never sees
@@ -384,7 +386,7 @@ return {
     // Backend 5-minute sampler: only while the balance display is on
     // (skipped when off — no upstream requests are produced).
     ctx.effect(() => {
-      const dispose = ctx.timer.interval(() => {
+      const dispose = ctx.std.timer.interval(() => {
         if (cfg.showBalance) void tracker.sample()
       }, 300000)
       return () => {
@@ -394,7 +396,7 @@ return {
     // Write throttle: same 5-minute cadence as the sampler; only writes when
     // dirty (less disk IO).
     ctx.effect(() => {
-      const dispose = ctx.timer.interval(() => {
+      const dispose = ctx.std.timer.interval(() => {
         if (S.historyDirty) void tracker.persist()
       }, 300000)
       return () => {

@@ -37,12 +37,12 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 // ---------- Host half: plugin/index.js ----------
 const src = readFileSync(join(root, 'dist', 'host.js'), 'utf8')
 
-// Dynamic-plugin body: core helpers (inlined) + `return { inject: ['timer'],
+// Dynamic-plugin body: core helpers (inlined) + `return { inject: ['std:timer'],
 // apply(ctx) { ... } }` → standard module: core helpers stay top-level,
 // `export function apply(ctx) { ... }`.
 let body = src
   .replace(/^\/\*\*[\s\S]*?\*\/\s*/, '') // drop the dynamic-plugin header comment (the generated file carries its own)
-  .replace(/\nreturn \{\s*\n\s*inject: \['timer'\],\s*\n\s*apply\(ctx\) \{/, '\nexport function apply(ctx) {')
+  .replace(/\nreturn \{\s*\n\s*inject: \['std:timer'\],\s*\n\s*apply\(ctx\) \{/, '\nexport function apply(ctx) {')
   .trimEnd()
 
 // The original object literal tail `    },\n};` (apply close + object close +
@@ -65,7 +65,7 @@ const hostOut = `/**
  */
 
 export const name = 'dsh-save-money'
-export const inject = ['timer']
+export const inject = ['std:timer']
 
 ${body}
 `

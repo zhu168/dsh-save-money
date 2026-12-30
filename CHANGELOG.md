@@ -4,6 +4,12 @@ All notable changes to **dsh-save-money**, described by what you get and how you
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **DSH 0.4 compatibility**: migrated the host and client halves from the removed `timer` service to `std:timer` (`ctx.std.timer`), and declared `engines.dsh: ^0.4.0-rc.1`. On DSH 0.4 the plugin row previously stayed pending, so neither the host schedule nor the header/settings UI activated.
+
 ## [1.4.4] — 2026-08-23
 
 ### Added

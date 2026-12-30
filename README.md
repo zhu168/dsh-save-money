@@ -18,6 +18,7 @@ Each bar is a 10-minute window: the X axis shows whole-hour ticks, the Y axis ke
 
 ## Features
 
+- **Live countdown timer**: a simple second-by-second timer in the session header between the Save button and the balance indicator, showing the time until the next pause or resume (e.g. `2h 55m 12s`). Toggle it with **Show countdown** in settings (persisted as `showCountdown`, on by default); the badge flips at the boundary without waiting for the next poll.
 - **Multiple time windows**: add / remove pause-resume windows freely; supports midnight-crossing windows (23:00–08:00) and per-weekday filtering;
 - **Automatic pause on schedule**: when the pause time arrives, running tasks are safely "frozen" (their progress is preserved exactly — nothing is interrupted or lost) and resume automatically when the window ends; **if nothing is running, nothing is paused**;
 - **No requests during the window (the saving core)**: inside a pause window the AI sends no new requests to the model service, so **no cost is incurred**; after the window ends (or on disable / end-this-window) everything resumes, with conversation context and in-flight tasks unaffected. **The AI not replying inside a window (including new conversations) is expected** — to resume right away, click the **End this save mode** button (takes effect directly, no AI involved);
@@ -66,6 +67,8 @@ stateDiagram-v2
 ## Install
 
 The official DSH plugin form is a **module exporting `apply` + cordis.yml mounting** (see the [DSH official tutorial](https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/user/develop/basic/index.md)). You can install from **npm** (one command, recommended) or build from this repository (three options below: `--patch` quick try, distributable bundle, or the link + HMR development workflow). Every official form ships the **full plugin**: Host logic (scheduling, gate, goal freeze, tools, HTTP endpoints) **and** the browser UI (status text, banner, settings page), which loads automatically — no AI-assisted setup needed.
+
+> **Compatibility:** DSH `^0.4.0-rc.1`. DSH 0.4 moved the timer service to `std:timer`; this version migrates both halves and declares the requirement in `plugin/package.json` (`engines.dsh`). Use an earlier plugin release on DSH 0.2/0.3.
 
 ### Install from npm (recommended)
 

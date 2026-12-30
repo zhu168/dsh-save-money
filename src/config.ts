@@ -35,6 +35,8 @@ export interface SaveMoneyConfig {
   reconcileOnStart: boolean
   lang: LangChoice
   showBalance: boolean
+  /** Show the live pause/resume countdown in the session header (default on). */
+  showCountdown: boolean
   modelApply: ModelApply
   /** Global weekday switch (ISO 1-7): saving only applies on these days.
    * Default Mon–Fri (weekends are off-peak all day under the 2026-08-23
@@ -52,6 +54,7 @@ export const CONFIG_DEFAULTS: SaveMoneyConfig = {
   reconcileOnStart: true,
   lang: 'auto',
   showBalance: false,
+  showCountdown: true,
   modelApply: {
     'official-flash': true,
     'official-pro': true,
@@ -299,6 +302,7 @@ export function createConfig(deps: ConfigDeps) {
       if (typeof data.warnMinutes === 'number' && data.warnMinutes >= 0) next.warnMinutes = data.warnMinutes
       if (typeof data.reconcileOnStart === 'boolean') next.reconcileOnStart = data.reconcileOnStart
       if (typeof data.showBalance === 'boolean') next.showBalance = data.showBalance
+      if (typeof data.showCountdown === 'boolean') next.showCountdown = data.showCountdown
       if (data.lang === 'auto' || data.lang === 'zh' || data.lang === 'zh-TW' || data.lang === 'en' ||
           data.lang === 'de' || data.lang === 'fr' || data.lang === 'es' || data.lang === 'it' ||
           data.lang === 'pt' || data.lang === 'ja' || data.lang === 'ko') next.lang = data.lang
@@ -350,7 +354,7 @@ export function createConfig(deps: ConfigDeps) {
     // config object. Boolean fields are type-checked below.
     const p: any = (patch && typeof patch === 'object') ? patch : {}
     const next: any = { ...cfgRef.cfg }
-    for (const key of ['enabled', 'timezone', 'warnMinutes', 'windows', 'reconcileOnStart', 'lang', 'showBalance', 'modelApply', 'activeDays'] as const) {
+    for (const key of ['enabled', 'timezone', 'warnMinutes', 'windows', 'reconcileOnStart', 'lang', 'showBalance', 'showCountdown', 'modelApply', 'activeDays'] as const) {
       if (p[key] !== undefined) next[key] = p[key]
     }
     if (next.windows === undefined) next.windows = []
@@ -376,6 +380,9 @@ export function createConfig(deps: ConfigDeps) {
     }
     if (next.showBalance !== undefined && typeof next.showBalance !== 'boolean') {
       return { ok: false, error: 'showBalance must be a boolean' }
+    }
+    if (next.showCountdown !== undefined && typeof next.showCountdown !== 'boolean') {
+      return { ok: false, error: 'showCountdown must be a boolean' }
     }
     if (next.modelApply !== undefined) {
       if (!next.modelApply || typeof next.modelApply !== 'object') {
@@ -426,6 +433,7 @@ export function createConfig(deps: ConfigDeps) {
       reconcileOnStart: cfgRef.cfg.reconcileOnStart,
       lang: cfgRef.cfg.lang,
       showBalance: cfgRef.cfg.showBalance,
+      showCountdown: cfgRef.cfg.showCountdown,
       modelApply: { ...cfgRef.cfg.modelApply },
       activeDays: [...cfgRef.cfg.activeDays],
       windows: cfgRef.cfg.windows.map((w) => ({ ...w })),

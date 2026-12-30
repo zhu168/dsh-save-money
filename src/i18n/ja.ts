@@ -47,6 +47,7 @@ badgeLabel: '節約 · {symbol} {text}',
 sectionLabel: '節約プラグイン',
 settingsHeading: 'save-money 節約プラグイン',
 showBalance: '残高を表示',
+showCountdown: 'カウントダウンを表示',
 modelApplyTitle: '適用モデル（チェック = ウィンドウ内で一時停止;外す = 対象外）',
 modelApplyHint: '認識できない・一覧にないモデル（他社など）は常に対象外',
   weekdayTitle: '曜日',
@@ -68,4 +69,3 @@ barsExternal: ' · この区間にローカル活動なし、変動は他環境�
 barsTopUp: '残高チャージ（入金/返金）— 消費として計上しません',
 barsDisclaimer: 'サンプルから推定した参考値です。公式の請求が優先されます',
 }
-
